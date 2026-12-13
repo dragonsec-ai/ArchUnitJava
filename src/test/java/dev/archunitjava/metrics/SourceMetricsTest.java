@@ -12,6 +12,7 @@ import dev.archunitjava.model.JavaPackageName;
 import dev.archunitjava.model.SourceFileName;
 import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
@@ -128,6 +129,15 @@ final class SourceMetricsTest {
                 .map(violation -> violation.subjects().getFirst().id().stableKey()).toList());
         assertThrows(IllegalArgumentException.class, () -> MetricThreshold.atMost(
                 MetricName.TYPE_MEMBER_COUNT, MetricAmount.of(4, MetricUnit.LINES)));
+        assertEquals("""
+                [FAIL:POLICY] (metric-threshold:TYPE_MEMBER_COUNT:AT_MOST:4:MEMBERS)
+                  Rule:     types should have at most 4 members
+
+                  1. b.Large   type member count = 7 (must be at most 4 members)
+                  2. c.Larger   type member count = 9 (must be at most 4 members)
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     @Test

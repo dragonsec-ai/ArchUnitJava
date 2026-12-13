@@ -40,6 +40,12 @@ public record BaselineFinding(
         }
     }
 
+    /**
+     * Attributes derived from a violation's evidence for display, such as the target of each
+     * reference line. Evidence changes as code moves, so they stay out of the identity.
+     */
+    private static final java.util.Set<String> DERIVED_ATTRIBUTES = java.util.Set.of("evidenceTargets");
+
     public static BaselineFinding capture(RuleResult result, Violation violation) {
         Objects.requireNonNull(result, "result");
         Objects.requireNonNull(violation, "violation");
@@ -55,7 +61,9 @@ public record BaselineFinding(
             subjectIds.add(subject.id().stableKey());
             identity.add(subject.role()).add(subject.id().stableKey());
         });
-        violation.attributes().forEach((key, value) -> identity.add(key).add(value));
+        violation.attributes().forEach((key, value) -> {
+            if (!DERIVED_ATTRIBUTES.contains(key)) identity.add(key).add(value);
+        });
 
         FingerprintHash evidence = new FingerprintHash();
         List<String> locations = new ArrayList<>();

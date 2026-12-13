@@ -214,7 +214,7 @@ analysis failure (`4`), and policy violations (`5`).
 | --- | --- |
 | Inputs | Class directories, JARs, classpaths, multi-release JARs, Maven/Gradle project discovery |
 | Java model | Types, records, sealed types, nested types, packages, members, generics, annotations, inheritance, JPMS |
-| Dependencies | Declarations, signatures, annotations, exceptions, calls, fields, constants, method handles, dynamic constants, lambdas, method references |
+| Dependencies | Declarations, signatures, annotations, thrown and caught exceptions, calls, fields, class literals, `instanceof`, casts, array creation, type-pattern `switch` labels, inlined constants, method handles, dynamic constants, lambdas, method references |
 | Selectors | Types, packages, members, semantic properties, glob/exact matching, composition |
 | Rules | Dependencies, names, locations, inheritance, annotations, member access, cycles, slices, layers, modules, dead types, public interfaces, presets |
 | Test integration | Framework-neutral assertions, JUnit Jupiter usage, dynamic cases, JUnit Platform engine |
@@ -295,19 +295,30 @@ Example plain-text output (ANSI highlighting is added on supported terminals):
 ARCHUNITJAVA | Architecture report
 =====================================
 [FAIL:POLICY] API boundary (...)
-  - ... [ERROR] dependency.forbidden
-      at classes/api/A.class
-  Because: internal implementation must remain private
+  Rule:     types where binary name matches 'com.example.api.**' should not depend on types where binary name matches 'com.example.infrastructure.**'
+  Because:  Keep concrete adapters behind application ports
+  Compiled: 'com.example.api.**' = /\Acom\.example\.api\.[\s\S]*\z/
+            'com.example.infrastructure.**' = /\Acom\.example\.infrastructure\.[\s\S]*\z/
+
+  1. com/example/api/OrderController.java:42 → com.example.infrastructure.JdbcOrders   method call in place()
 
 Summary: PASSED=0 FAILED=1 SKIPPED=0 INCOMPLETE=0
+
+Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
 ```
 
-Pretty reports use a heading, highlighted status lines, indented evidence, the rule rationale,
-and a status summary. `ConsoleColor.AUTO` uses ANSI only when a terminal is detected;
-`NEVER` always produces plain text and `ALWAYS` explicitly enables ANSI for a caller that
-knows its destination supports it. `NO_COLOR`, `CI`, and `TERM=dumb` suppress ANSI in
-every mode. Existing `ConsoleResultRenderer.render(...)` overloads keep their original
-plain-text output and limits; `renderPretty` retains the same evidence and diagnostic limits.
+A failing rule prints the same text in `render`, `renderPretty`, the
+`ArchitectureAssertions.assertPasses(...)` message, and the JUnit XML failure body: the rule with
+its patterns as written (`Rule:`), the `because` reason (`Because:`), the regular expression each
+wildcard glob compiles to (`Compiled:`), and one numbered entry per violation with one line per
+reference (`source path:line → target   how it is referenced`). Output with at least one violation
+ends with the note shown above; an empty selection prints an explanation instead. Every violation
+and every reference is listed unless a `ResultRenderLimits` bounds them.
+
+`render(...)` is always plain text. `renderPretty` adds a heading, a status summary, and colour:
+`NEVER` is always plain; otherwise a non-empty `NO_COLOR` turns colour off, `FORCE_COLOR` turns it
+on (`FORCE_COLOR=0` or `false` turns it off), `CI` and `TERM=dumb` turn it off, and `AUTO` colours
+only an interactive terminal while `ALWAYS` colours any destination.
 
 ### Save logs as CI artifacts or collect structured events
 
@@ -359,10 +370,27 @@ int exit = new CliRunner().run(new String[] {
 }, output, error);
 ```
 
-Renderers escape untrusted labels and impose deterministic order and size limits. CSV is
+Renderers escape untrusted labels and impose a deterministic order. Graph and HTML renderers keep
+their size limits; human-readable rule results list every violation and reference unless a
+`ResultRenderLimits` bounds them. CSV is
 spreadsheet-safe by default. The explicitly named `renderMachineReadable` Java API preserves values
 without formula neutralization and must be treated as data rather than opened directly in a
 spreadsheet. See the [threat model](docs/THREAT_MODEL.md).
+
+## 🤖 Architecture tests and coding agents
+
+Architecture tests run with the normal test suite, so a coding agent that runs the tests gets a
+failing rule as ordinary test feedback: `ArchitectureAssertions.assertPasses(...)` fails with the
+rule, its reason, and the source location of every offending reference. Give every rule a reason
+with `.because("...")` (or `rule.<id>.rationale=` in the CLI configuration); it is printed with
+every failure. To tell agents about the rules before they write code, add a note to the project's
+`AGENTS.md` (or `CLAUDE.md`, ...):
+
+```markdown
+## Architecture rules
+- Architecture tests (ArchUnitJava) in `src/test/java/com/example/ArchitectureTest.java` record deliberate design decisions, such as which packages may depend on which. They run with the normal test suite (`./mvnw test`).
+- If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task includes that.
+```
 
 ## 🧪 Independent example repository
 

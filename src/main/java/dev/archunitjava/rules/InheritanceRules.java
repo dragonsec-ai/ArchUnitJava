@@ -75,8 +75,19 @@ public final class InheritanceRules {
                 domain.subjectDescription.text(),
                 domain.targetDescription.text(),
                 spec.toString());
-        String description = domain.subjectDescription + " " + spec.mode() + " "
-                + spec.depth() + " " + spec.relation() + " " + domain.targetDescription;
+        String description = RuleSentences.subject("types", domain.subjectDescription)
+                + (spec.mode() == HierarchyRuleMode.MUST_MATCH ? " should " : " should not ")
+                + switch (spec.relation()) {
+                    case EXTENDS -> "extend ";
+                    case IMPLEMENTS -> "implement ";
+                    case ASSIGNABLE_TO -> spec.depth() == HierarchyDepth.DIRECT
+                            ? "be directly assignable to " : "be assignable to ";
+                    case PERMITS -> "permit ";
+                }
+                + RuleSentences.subject("types", domain.targetDescription)
+                + (spec.depth() == HierarchyDepth.TRANSITIVE ? ", directly or transitively" : "")
+                + (spec.unknownHierarchy() == UnknownInheritancePolicy.IGNORE
+                        ? ", ignoring supertypes that are not imported" : "");
         return ArchitectureRules.define(identity, description,
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,

@@ -2,7 +2,7 @@ package dev.archunitjava.model;
 
 import java.util.Objects;
 
-/** Exact member and bytecode location that loaded a class literal. */
+/** Exact member and bytecode location of the instruction that used a class constant. */
 public record JavaConstantLoadSite(JavaMemberSignature owner, BytecodeLocation location)
         implements Comparable<JavaConstantLoadSite> {
     public JavaConstantLoadSite {

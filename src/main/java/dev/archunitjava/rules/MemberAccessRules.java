@@ -4,6 +4,7 @@ import dev.archunitjava.graph.DependencyEvidence;
 import dev.archunitjava.graph.MemberId;
 import dev.archunitjava.graph.TypeId;
 import dev.archunitjava.model.JavaCodeAccess;
+import dev.archunitjava.model.JavaCodeAccessKind;
 import dev.archunitjava.model.JavaCodeAccessTarget;
 import dev.archunitjava.model.JavaMember;
 import dev.archunitjava.model.JavaMemberModifier;
@@ -65,8 +66,7 @@ public final class MemberAccessRules {
                 domain.callerDescription.text(),
                 domain.targetDescription.text(),
                 spec.semanticKey());
-        String description = domain.callerDescription + " " + spec.mode() + " "
-                + spec.accessKinds() + " accesses to " + domain.targetDescription;
+        String description = sentence(domain, spec);
         return ArchitectureRules.define(identity, description,
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,
@@ -78,6 +78,32 @@ public final class MemberAccessRules {
                                         "targets", domain.targetDescription, domain.targets.size())),
                         terminalDiagnostics -> evaluate(
                                 metadata, domain, spec, terminalDiagnostics)));
+    }
+
+    /** For example {@code "... should not call ..., counting only method calls"}. */
+    private static String sentence(Domain domain, MemberAccessRuleSpec spec) {
+        Set<JavaCodeAccessKind> kinds = spec.accessKinds();
+        boolean calls = kinds.stream().allMatch(kind -> kind == JavaCodeAccessKind.METHOD_CALL
+                || kind == JavaCodeAccessKind.CONSTRUCTOR_CALL);
+        String verb = calls ? "call " : "access ";
+        boolean everyKind = calls ? kinds.size() == 2
+                : kinds.size() == JavaCodeAccessKind.values().length;
+        String callers = RuleSentences.subject("members", domain.callerDescription);
+        String targets = RuleSentences.subject("members", domain.targetDescription);
+        return switch (spec.mode()) {
+            case NO -> callers + " should not " + verb + targets;
+            case ONLY -> callers + " should only " + verb + targets;
+            case ANY -> callers + " should " + verb + targets + " at least once";
+            case REQUIRED -> callers + " should each " + verb + targets;
+        } + (everyKind ? "" : ", counting only " + RuleSentences.join(kinds.stream().sorted()
+                .map(kind -> switch (kind) {
+                    case CONSTRUCTOR_CALL -> "constructor calls";
+                    case FIELD_READ -> "field reads";
+                    case FIELD_WRITE -> "field writes";
+                    case METHOD_CALL -> "method calls";
+                }).toList(), "and"))
+                + (spec.compilerAccesses() == CompilerAccessPolicy.INCLUDE
+                        ? ", including compiler-generated code" : "");
     }
 
     private static RuleResult evaluate(

@@ -1,6 +1,6 @@
 package dev.archunitjava.report;
 
-/** Explicit bounds for human-oriented result renderers. */
+/** Optional bounds for human-oriented result renderers. */
 public record ResultRenderLimits(
         int maxViolationsPerRule, int maxEvidencePerViolation, int maxDiagnosticsPerRule) {
     public ResultRenderLimits {
@@ -10,7 +10,11 @@ public record ResultRenderLimits(
         }
     }
 
+    /**
+     * Lists every violation and every reference, because each one is something to fix; output
+     * stays proportional to the analyzed input. Diagnostics are capped at 100 per rule.
+     */
     public static ResultRenderLimits defaults() {
-        return new ResultRenderLimits(100, 20, 100);
+        return new ResultRenderLimits(Integer.MAX_VALUE, Integer.MAX_VALUE, 100);
     }
 }

@@ -12,6 +12,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.MemberSelector;
 import dev.archunitjava.selector.TypeSelector;
@@ -143,6 +144,20 @@ class MemberAccessRulesTest {
         assertEquals(RuleStatus.FAILED, required.status());
         assertEquals(List.of("member:client.Client#idle()V"), required.violations().stream()
                 .map(value -> value.subjects().getFirst().id().stableKey()).toList());
+        assertEquals("""
+                [FAIL:POLICY] (member-access:…)
+                  Rule:     (code units AND members declared by types where binary name matches 'client.Client') should each call (members declared by types where binary name matches 'target.Service' AND members named 'staticWork'), counting only method calls
+
+                  1. client/Client.class   client.Client#idle() has no method call to (members declared by types where binary name matches 'target.Service' AND members named 'staticWork')
+
+                [FAIL:POLICY] (member-access:…)
+                  Rule:     (members declared by types where binary name matches 'client.Client' AND members named 'exercise') should only call (members declared by types where binary name matches 'target.Service' AND methods), counting only method calls
+
+                  1. client/Client.java:40 → java.lang.String[]#clone()   method call in exercise()
+                  2. client/Client.java:40 → target.Api#run()   method call in exercise()
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(only, required));
     }
 
     @Test
@@ -167,6 +182,14 @@ class MemberAccessRulesTest {
         assertEquals("NOT_RESOLVED", violation.attributes().get("runtimeDispatch"));
         assertTrue(violation.evidence().getFirst().bytecodeOffset().isPresent());
         assertTrue(violation.evidence().getFirst().ownerMember().isPresent());
+        assertEquals("""
+                [FAIL:POLICY] (member-access:…)
+                  Rule:     (members declared by types where binary name matches 'client.Client' AND members named 'exercise') should not call (members declared by types where binary name matches 'target.Service' AND members named 'work'), counting only method calls
+
+                  1. client/Client.java:40 → target.Service#work()   method call in exercise()
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     @Test
