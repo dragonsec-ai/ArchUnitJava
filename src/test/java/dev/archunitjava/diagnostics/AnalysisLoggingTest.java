@@ -125,10 +125,27 @@ class AnalysisLoggingTest {
         assertTrue(ConsoleColor.ALWAYS.enabled(false, Map.of()));
         assertFalse(ConsoleColor.NEVER.enabled(true, Map.of()));
         for (ConsoleColor color : ConsoleColor.values()) {
-            assertFalse(color.enabled(true, Map.of("NO_COLOR", "")));
+            assertFalse(color.enabled(true, Map.of("NO_COLOR", "1")));
+            assertFalse(color.enabled(true, Map.of("NO_COLOR", "1", "FORCE_COLOR", "1")));
             assertFalse(color.enabled(true, Map.of("CI", "true")));
             assertFalse(color.enabled(true, Map.of("TERM", "dumb")));
+            assertFalse(color.enabled(true, Map.of("FORCE_COLOR", "0")));
+            assertFalse(color.enabled(true, Map.of("FORCE_COLOR", "false")));
         }
+    }
+
+    @Test
+    void colorPrecedenceLetsForceColorOverrideCiAndCapturedOutputButNeverNoColorOrNever() {
+        // An empty NO_COLOR is "unset" (no-color.org); FORCE_COLOR is the opt-in for captured output.
+        assertTrue(ConsoleColor.AUTO.enabled(true, Map.of("NO_COLOR", "")));
+        assertFalse(ConsoleColor.AUTO.enabled(false, Map.of("NO_COLOR", "")));
+        for (String force : new String[] {"1", "true", "3", ""}) {
+            assertTrue(ConsoleColor.AUTO.enabled(false, Map.of("FORCE_COLOR", force)), force);
+            assertTrue(ConsoleColor.AUTO.enabled(false, Map.of("FORCE_COLOR", force, "CI", "true")));
+            assertTrue(ConsoleColor.ALWAYS.enabled(false, Map.of("FORCE_COLOR", force, "TERM", "dumb")));
+            assertFalse(ConsoleColor.NEVER.enabled(true, Map.of("FORCE_COLOR", force)));
+        }
+        assertFalse(ConsoleColor.ALWAYS.enabled(true, Map.of("FORCE_COLOR", "FALSE")));
     }
 }
 

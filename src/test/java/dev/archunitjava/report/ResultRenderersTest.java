@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.archunitjava.graph.DependencyEvidence;
 import dev.archunitjava.graph.LocationId;
 import dev.archunitjava.graph.TypeId;
+import dev.archunitjava.pattern.JavaPattern;
+import dev.archunitjava.pattern.PatternDomain;
 import dev.archunitjava.result.Diagnostic;
 import dev.archunitjava.result.RuleMetadata;
 import dev.archunitjava.result.RuleResult;
@@ -16,6 +18,8 @@ import dev.archunitjava.result.Severity;
 import dev.archunitjava.result.Violation;
 import dev.archunitjava.result.ViolationId;
 import dev.archunitjava.result.ViolationSubject;
+import dev.archunitjava.selector.TypeSelector;
+import dev.archunitjava.selector.TypeVisibility;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +37,11 @@ final class ResultRenderersTest {
         assertTrue(colored.contains("\u001b[1;32m[PASS]"));
         assertTrue(pretty.contains("ARCHUNITJAVA | Architecture report"));
         assertTrue(pretty.contains("Summary: PASSED=1 FAILED=1 SKIPPED=1 INCOMPLETE=1"));
-        assertTrue(pretty.contains("Because: Keep &lt;safe&gt; & reliable"));
+        assertTrue(pretty.contains("  Because:  Keep &lt;safe&gt; & reliable\n"));
+        assertTrue(pretty.indexOf("Because:") < pretty.indexOf("1. dependency.<forbidden>"));
         assertTrue(pretty.contains("... 2 more evidence"));
         assertEquals(pretty, ConsoleResultRenderer.renderPretty(report, limits, ConsoleColor.ALWAYS,
-                true, Map.of("NO_COLOR", "")));
+                true, Map.of("NO_COLOR", "1")));
         assertEquals(pretty, ConsoleResultRenderer.renderPretty(report, limits, ConsoleColor.AUTO,
                 false, Map.of()));
         assertEquals(plainBefore, ConsoleResultRenderer.render(report, limits));
@@ -98,6 +103,45 @@ final class ResultRenderersTest {
         assertTrue(console.contains("... 2 more evidence"));
         assertTrue(console.contains("hostile\\ncontext"));
         assertFalse(console.contains("hostile\ncontext"));
+    }
+
+    @Test
+    void explicitDisplayNamesAreShownExactlyAsWritten() {
+        String sentence = TypeSelector.visibility(TypeVisibility.PUBLIC).description().text()
+                + " should not depend on types where " + TypeSelector.binaryName(
+                        JavaPattern.glob(PatternDomain.QUALIFIED_NAME, "app.db.**")).description().text();
+        String name = "UI types with PUBLIC visibility must not reach fields of type Lapp/db/X; (see ADR)";
+        ResultReport report = ResultReport.of(List.of(
+                RuleResult.passed(RuleMetadata.of("explicit", sentence).as(name)),
+                RuleResult.passed(RuleMetadata.of("generated", sentence))));
+        String generated = "public types should not depend on types where binary name matches 'app.db.**'";
+
+        String console = ConsoleResultRenderer.render(report);
+        String xml = JunitXmlResultRenderer.render(report);
+
+        assertTrue(console.contains("[PASS] " + name + " (explicit)"), console);
+        assertTrue(console.contains("[PASS] " + generated + " (generated)"), console);
+        assertTrue(xml.contains("name=\"" + ResultRenderSupport.xml(name) + "\""), xml);
+        assertTrue(xml.contains("name=\"" + ResultRenderSupport.xml(generated) + "\""), xml);
+    }
+
+    @Test
+    void sarifRuleNamesShowPatternsAsWritten() {
+        String sentence = TypeSelector.visibility(TypeVisibility.PUBLIC).description().text()
+                + " should not depend on types where " + TypeSelector.binaryName(
+                        JavaPattern.glob(PatternDomain.QUALIFIED_NAME, "app.db.**")).description().text();
+        String name = "UI must not reach the database";
+        ResultReport report = ResultReport.of(List.of(
+                RuleResult.passed(RuleMetadata.of("explicit", sentence).as(name)),
+                RuleResult.passed(RuleMetadata.of("generated", sentence))));
+        String generated = "public types should not depend on types where binary name matches 'app.db.**'";
+
+        String sarif = SarifResultRenderer.render(report);
+
+        assertTrue(sarif.contains("\"name\":\"" + name + "\""), sarif);
+        assertTrue(sarif.contains("\"name\":\"" + generated + "\""), sarif);
+        assertTrue(sarif.contains("\"shortDescription\":{\"text\":\"" + generated + "\"}"), sarif);
+        assertFalse(sarif.contains("PatternDescription["), sarif);
     }
 
     @Test

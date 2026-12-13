@@ -58,10 +58,12 @@ final class ArchitectureAssertionsTest {
                         options -> result, new ResultRenderLimits(2, 1, 1)));
 
         assertSame(result, error.result());
-        assertTrue(error.getMessage().contains("first"));
-        assertTrue(error.getMessage().contains("second"));
-        assertFalse(error.getMessage().contains("third [ERROR]"));
+        assertTrue(error.getMessage().contains("  1. dependency.forbidden origin=type:com.example.First"));
+        assertTrue(error.getMessage().contains("     classes/First.class"));
+        assertTrue(error.getMessage().contains("  2. dependency.forbidden origin=type:com.example.Second"));
+        assertFalse(error.getMessage().contains("Third"));
         assertTrue(error.getMessage().contains("... 1 more violations"));
+        assertTrue(error.getMessage().endsWith("is never the right fix."));
     }
 
     @Test

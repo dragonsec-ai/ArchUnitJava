@@ -10,6 +10,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.MemberSelector;
 import dev.archunitjava.selector.TypeSelector;
@@ -55,6 +56,16 @@ class PublicInterfaceRulesTest {
         assertEquals("true", violation.attributes().get("publicMember"));
         assertEquals("PUBLIC", violation.attributes().get("javaAccess"));
         assertEquals("NOT_RESOLVED", violation.attributes().get("runtimeDispatch"));
+        assertEquals("""
+                [FAIL:POLICY] (public-interface:…)
+                  Rule:     (members declared by types where binary name matches 'client.Client' AND members named 'useBoth') should access other packages only through types where binary name matches 'api.Api' and (members declared by types where binary name matches 'api.Api' AND members named 'work'), which must be public and exported
+
+                  1. client/Client.class → internal.Service#work()   access in useBoth()
+                  ! public-interface.blind-spots [INFO] {reflection=NOT_ANALYZED, runtimeAddExports=NOT_MODELED, runtimeDispatch=NOT_RESOLVED, scope=IMPORTED_RESOLVED_BYTECODE_TARGETS}
+                  ! public-interface.unresolved-targets [INFO] {count=2, handling=NOT_EVALUATED}
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     @Test

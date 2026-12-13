@@ -32,6 +32,13 @@ Set `allowIncompleteAnalysis=true` only when partial results are acceptable. In 
 `check` retains the import failures as warnings. A graph command does not enforce the configured
 architecture policies: violations alone do not prevent graph export.
 
+A class with more than 4,096 class literals, `instanceof` checks, casts, array creations, and other
+constant-pool references keeps at least one per referenced type and kind. `check` then adds the
+warning `cli.evidence.REFERENCE_LINES_OMITTED` (context: `type`, `resource`, `found`, `kept`,
+`note`) to each result whose violations list that class, or to every result when the class names
+so many types that some of its dependencies may be missing. The warning does not change the exit
+code.
+
 ## Root keys
 
 | Key | Required | Values and default |
@@ -62,7 +69,7 @@ For each ID in `rules`, use the prefix `rule.<id>.`.
 | `self` | no | `include` or `ignore` (default `ignore`) |
 | `external` | no | `ignore`, `fail`, `non-matching`, or `treat-as-non-matching` (default `fail`) |
 | `displayName` | no | Human-readable name, 1–4,096 characters |
-| `rationale` | no | Human-readable reason, 1–4,096 characters |
+| `rationale` | no | Human-readable reason, 1–4,096 characters; printed as `Because:` with every failure |
 | `tags` | no | Comma-separated unique tags; each tag uses 1–64 letters, digits, `.`, `_`, or `-` |
 | `severity` | no | `info`, `warning`, or `error` (default `error`) |
 

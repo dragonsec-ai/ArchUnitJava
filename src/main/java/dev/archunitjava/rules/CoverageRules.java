@@ -61,7 +61,7 @@ public final class CoverageRules {
                                 .map(type -> (StableId) TypeId.ofBinaryName(type.binaryName()))
                                 .collect(java.util.stream.Collectors.toUnmodifiableSet())))
                 .toList();
-        return rule("types", effective(subjectSelector.description(), exclusionSelector.description()),
+        return rule("types", subjectSelector.description(), exclusionSelector.description(),
                 candidates, assignments);
     }
 
@@ -96,7 +96,7 @@ public final class CoverageRules {
                                 .map(value -> (StableId) packageId(value))
                                 .collect(java.util.stream.Collectors.toUnmodifiableSet())))
                 .toList();
-        return rule("packages", effective(subjectSelector.description(), exclusionSelector.description()),
+        return rule("packages", subjectSelector.description(), exclusionSelector.description(),
                 candidates, assignments);
     }
 
@@ -133,22 +133,30 @@ public final class CoverageRules {
                 .toList();
         return rule(
                 "modules",
-                effective(subjectSelector.description(), exclusionSelector.description()),
+                subjectSelector.description(),
+                exclusionSelector.description(),
                 candidates,
                 assignments);
     }
 
     private static ArchitectureRule rule(
             String subjectKind,
-            SelectorDescription selector,
+            SelectorDescription subjects,
+            SelectorDescription exclusions,
             List<Candidate> candidates,
             List<Assignment> assignments) {
+        SelectorDescription selector = effective(subjects, exclusions);
         String assignmentIdentity = assignments.stream()
                 .map(value -> value.name() + "=" + value.selectorDescription())
                 .toList().toString();
         String identity = RuleIdentities.semantic(
                 "coverage", subjectKind, selector.text(), assignmentIdentity);
-        String description = selector + " must belong to exactly one named " + subjectKind + " policy";
+        List<String> names = assignments.stream().map(Assignment::name).toList();
+        String description = RuleSentences.subject(subjectKind, subjects) + " should each belong to "
+                + (names.size() == 1 ? "the policy " : "exactly one of the policies ")
+                + RuleSentences.quoted(names)
+                + (RuleSentences.selectsNothing(subjectKind, exclusions) ? ""
+                        : ", except " + RuleSentences.subject(subjectKind, exclusions));
         return ArchitectureRules.define(identity, description, (metadata, options) ->
                 RuleTerminal.evaluate(metadata, options, selector, candidates.size(), diagnostics ->
                         ordinary(metadata, subjectKind, candidates, assignments, diagnostics)));

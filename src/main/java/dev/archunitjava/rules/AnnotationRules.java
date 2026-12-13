@@ -7,12 +7,14 @@ import dev.archunitjava.graph.PackageId;
 import dev.archunitjava.graph.StableId;
 import dev.archunitjava.graph.TypeId;
 import dev.archunitjava.model.AnnotationSiteKind;
+import dev.archunitjava.model.AnnotationVisibility;
 import dev.archunitjava.model.JavaAnnotationOccurrence;
 import dev.archunitjava.model.JavaMember;
 import dev.archunitjava.model.JavaPackage;
 import dev.archunitjava.model.JavaParameter;
 import dev.archunitjava.model.JavaType;
 import dev.archunitjava.model.JavaTypeUseTarget;
+import dev.archunitjava.model.MetaAnnotationResolver;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.result.Diagnostic;
 import dev.archunitjava.result.RuleMetadata;
@@ -57,7 +59,8 @@ public final class AnnotationRules {
         List<Candidate> candidates = selection.selected().stream()
                 .map(AnnotationRules::candidate)
                 .toList();
-        return rule(selector.description(), candidates, model.types(), ruleSpec, SubjectKind.TYPE);
+        return rule(selector.description(), RuleSentences.subject("types", selector.description()),
+                candidates, model.types(), ruleSpec, SubjectKind.TYPE);
     }
 
     public static ArchitectureRule members(
@@ -69,7 +72,8 @@ public final class AnnotationRules {
         List<Candidate> candidates = selection.selected().stream()
                 .map(AnnotationRules::candidate)
                 .toList();
-        return rule(selector.description(), candidates, model.types(), ruleSpec, SubjectKind.MEMBER);
+        return rule(selector.description(), RuleSentences.subject("members", selector.description()),
+                candidates, model.types(), ruleSpec, SubjectKind.MEMBER);
     }
 
     public static ArchitectureRule parameters(
@@ -86,6 +90,7 @@ public final class AnnotationRules {
                 .toList();
         return rule(
                 new SelectorDescription("parameters of " + selector.description()),
+                "parameters of " + RuleSentences.subject("members", selector.description()),
                 candidates, model.types(), ruleSpec, SubjectKind.PARAMETER);
     }
 
@@ -98,7 +103,40 @@ public final class AnnotationRules {
         List<Candidate> candidates = selection.selected().stream()
                 .map(AnnotationRules::candidate)
                 .toList();
-        return rule(selector.description(), candidates, model.types(), ruleSpec, SubjectKind.PACKAGE);
+        return rule(selector.description(), RuleSentences.subject("packages", selector.description()),
+                candidates, model.types(), ruleSpec, SubjectKind.PACKAGE);
+    }
+
+    /** The predicate after the subject, e.g. {@code " should not be annotated with @a.B"}. */
+    private static String sentence(AnnotationRuleSpec spec) {
+        AnnotationQuery query = spec.query();
+        String annotation = "@" + query.annotationType().binaryName()
+                + query.visibility().map(value -> value == AnnotationVisibility.RUNTIME_VISIBLE
+                        ? " (runtime-visible)" : " (runtime-invisible)").orElse("")
+                + (spec.valueConditions().isEmpty() ? "" : " with " + RuleSentences.join(
+                        spec.valueConditions().stream().map(AnnotationRules::condition).toList(), "and"));
+        String predicate = switch (query.mode()) {
+            case DIRECT_DECLARATION -> "be annotated with " + annotation;
+            case META_ANNOTATION -> "be meta-annotated with " + annotation
+                    + (query.maximumMetaDepth() == MetaAnnotationResolver.MAXIMUM_DEPTH ? ""
+                            : ", at most " + query.maximumMetaDepth() + " meta-annotation levels deep");
+            case INHERITED_DECLARATION -> "be annotated with " + annotation
+                    + ", directly or through a superclass";
+            case TYPE_USE -> "carry " + annotation + " as a type-use annotation";
+        };
+        return (spec.mode() == AnnotationRuleMode.REQUIRE ? " should " : " should not ") + predicate
+                + (spec.unknownAnnotations() == UnknownAnnotationPolicy.IGNORE
+                        ? ", ignoring annotations and superclasses that are not imported" : "");
+    }
+
+    private static String condition(AnnotationValueCondition condition) {
+        String name = condition.elementName();
+        return switch (condition.operator()) {
+            case PRESENT -> name + " set explicitly";
+            case ABSENT -> name + " not set explicitly";
+            case EQUALS -> name + " = " + RuleSentences.value(condition.expectedValue().orElseThrow());
+            case NOT_EQUALS -> name + " != " + RuleSentences.value(condition.expectedValue().orElseThrow());
+        };
     }
 
     private static AnnotationRuleSpec validate(
@@ -117,6 +155,7 @@ public final class AnnotationRules {
 
     private static ArchitectureRule rule(
             SelectorDescription selector,
+            String subject,
             List<Candidate> candidates,
             Collection<JavaType> allTypes,
             AnnotationRuleSpec spec,
@@ -124,9 +163,7 @@ public final class AnnotationRules {
         Domain domain = new Domain(allTypes);
         String identity = RuleIdentities.semantic(
                 "annotation", subjectKind.name(), selector.text(), spec.semanticKey());
-        String description = selector + " " + spec.mode() + " "
-                + spec.query().mode() + " annotation "
-                + spec.query().annotationType().binaryName();
+        String description = subject + sentence(spec);
         return ArchitectureRules.define(identity, description,
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata, options, selector, candidates.size(),

@@ -35,6 +35,23 @@ class RuleMetadataTest {
     }
 
     @Test
+    void becauseIsTrimmedRejectsBlankTextAndSurvivesFurtherChaining() {
+        ArchitectureRule base = passingRule("ui:v1", "ui is isolated");
+        ArchitectureRule decorated = base.because("  the UI talks to services only \n")
+                .as("UI isolation")
+                .tagged("ui")
+                .withSeverity(Severity.WARNING);
+
+        assertEquals("the UI talks to services only",
+                decorated.check().metadata().rationale().orElseThrow());
+        assertEquals(java.util.Optional.empty(), base.metadata().rationale());
+        for (String blank : new String[] {"", "   ", "\t\n"}) {
+            assertThrows(IllegalArgumentException.class, () -> base.because(blank));
+        }
+        assertThrows(IllegalArgumentException.class, () -> base.because(null));
+    }
+
+    @Test
     void semanticAndPresentationIdentitiesChangeIndependently() {
         ArchitectureRule base = passingRule("layers:v1", "layers are respected");
         ArchitectureRule renamed = base.as("layer boundaries");

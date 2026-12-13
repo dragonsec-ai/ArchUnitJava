@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassBuilder;
 import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
+import java.lang.constant.MethodTypeDesc;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
@@ -170,6 +172,49 @@ final class CliRunnerTest {
         assertFalse(result.violations().isEmpty());
         assertTrue(result.diagnostics().stream()
                 .anyMatch(value -> value.code().startsWith("cli.classfile.")));
+    }
+
+    @Test
+    void aTypeUsedOnManyLinesCannotHideAnotherDependency() throws IOException {
+        writeClass("internal.Crowd", builder -> {});
+        writeClass("internal.C", builder -> {});
+        writeClass("api.A", builder -> builder.withSuperclass(ClassDesc.of("internal.B"))
+                .withMethodBody("run", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_STATIC, code -> {
+                    for (int line = 1; line <= 4100; line++) {
+                        code.lineNumber(line).aconst_null().checkcast(ClassDesc.of("internal.Crowd")).pop();
+                    }
+                    code.lineNumber(5000).aconst_null().checkcast(ClassDesc.of("internal.C")).pop().return_();
+                }));
+        configuration = writeConfiguration(Files.readString(configuration)
+                .replace("targets=exact:internal.B", "targets=exact:internal.C"));
+
+        Invocation check = run("check");
+
+        assertEquals(CliExitCode.POLICY_VIOLATION.code(), check.exit());
+        assertTrue(check.out().contains("api/A.class:5000 → internal.C"), check.out());
+        assertTrue(check.out().contains("cli.evidence.REFERENCE_LINES_OMITTED [WARNING]"), check.out());
+        assertTrue(check.out().contains("further lines of the same reference are left out"), check.out());
+    }
+
+    @Test
+    void aClassNamingMoreTypesThanTheLimitWarnsEveryRule() throws IOException {
+        writeClass("api.A", builder -> builder.withSuperclass(ClassDesc.of("internal.B"))
+                .withMethodBody("run", MethodTypeDesc.of(ConstantDescs.CD_void), ClassFile.ACC_STATIC, code -> {
+                    for (int index = 0; index < 4100; index++) {
+                        code.aconst_null().checkcast(ClassDesc.of("external.T" + index)).pop();
+                    }
+                    code.return_();
+                }));
+        configuration = writeConfiguration(Files.readString(configuration)
+                .replace("origins=exact:api.A", "origins=exact:internal.B")
+                .replace("targets=exact:internal.B", "targets=exact:api.A"));
+
+        Invocation check = run("check", "--result-format", "json");
+
+        assertEquals(CliExitCode.SUCCESS.code(), check.exit());
+        assertTrue(check.out().contains("\"status\":\"PASSED\""), check.out());
+        assertTrue(check.out().contains("cli.evidence.REFERENCE_LINES_OMITTED"), check.out());
+        assertTrue(check.out().contains("a passing rule may be wrong"), check.out());
     }
 
     @Test
