@@ -36,7 +36,9 @@ cross-language failure contract.
   reference. There is no column (bytecode has none). Layer, slice, PlantUML, and package
   violations name the target of each line from the edge it came from; a line shows no target only
   when the data cannot say.
-- Every violation and reference is listed by default; `ResultRenderLimits` remains an opt-in bound.
+- The default `ResultRenderLimits` stay at 100 violations per rule and 20 references per violation,
+  and a shortened list ends with a line that says how many entries were left out, so a large
+  legacy codebase still gets a report that fits in a terminal, a CI log, or an agent's context.
 - An empty selection prints a fixed four-line explanation naming the pattern and the switch
   `CheckOptions.builder().allowEmptySelection(true)` (CLI: `emptySelection=allow`); the status,
   exit code, and exception type are unchanged.

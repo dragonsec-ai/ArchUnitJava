@@ -21,6 +21,7 @@ import dev.archunitjava.result.ViolationSubject;
 import dev.archunitjava.selector.TypeSelector;
 import dev.archunitjava.selector.TypeVisibility;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -142,6 +143,30 @@ final class ResultRenderersTest {
         assertTrue(sarif.contains("\"name\":\"" + generated + "\""), sarif);
         assertTrue(sarif.contains("\"shortDescription\":{\"text\":\"" + generated + "\"}"), sarif);
         assertFalse(sarif.contains("PatternDescription["), sarif);
+    }
+
+    @Test
+    void defaultLimitsShortenLargeReportsAndSayWhatWasLeftOut() {
+        assertEquals(new ResultRenderLimits(100, 20, 100), ResultRenderLimits.defaults());
+        List<DependencyEvidence> evidence = new ArrayList<>();
+        for (int index = 0; index < 25; index++) {
+            evidence.add(DependencyEvidence.at(
+                    LocationId.ofResourcePath("classes/com/example/E" + index + ".class")));
+        }
+        List<Violation> violations = new ArrayList<>();
+        for (int index = 0; index < 101; index++) {
+            violations.add(new Violation(
+                    new ViolationId("violation-" + index), "dependency.forbidden", Severity.ERROR,
+                    List.of(new ViolationSubject("origin", TypeId.ofBinaryName("com.example.T" + index))),
+                    evidence, Map.of()));
+        }
+        ResultReport report = ResultReport.of(List.of(
+                RuleResult.failed(RuleMetadata.of("many", "Many violations"), violations, List.of())));
+
+        String console = ConsoleResultRenderer.render(report);
+        assertTrue(console.contains("... 1 more violations"));
+        assertTrue(console.contains("... 5 more evidence"));
+        assertTrue(SarifResultRenderer.render(report).contains("... 5 more evidence"));
     }
 
     @Test

@@ -78,7 +78,7 @@ public final class SarifResultRenderer {
         ResultRenderSupport.jsonField(out, "level", level(violation.severity())).append(',');
         out.append("\"message\":{");
         ResultRenderSupport.jsonField(out, "text",
-                String.join("\n", ViolationText.lines(violation, Integer.MAX_VALUE, false)));
+                String.join("\n", ViolationText.lines(violation, ResultRenderLimits.defaults().maxEvidencePerViolation(), false)));
         out.append("},\"properties\":{");
         ResultRenderSupport.jsonField(out, "violationId", violation.id().value()).append(',');
         ResultRenderSupport.jsonField(out, "violationCode", violation.code()).append(',');

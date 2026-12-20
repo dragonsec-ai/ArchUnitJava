@@ -312,8 +312,9 @@ A failing rule prints the same text in `render`, `renderPretty`, the
 its patterns as written (`Rule:`), the `because` reason (`Because:`), the regular expression each
 wildcard glob compiles to (`Compiled:`), and one numbered entry per violation with one line per
 reference (`source path:line → target   how it is referenced`). Output with at least one violation
-ends with the note shown above; an empty selection prints an explanation instead. Every violation
-and every reference is listed unless a `ResultRenderLimits` bounds them.
+ends with the note shown above; an empty selection prints an explanation instead. By default at most
+100 violations per rule and 20 references per violation are listed, followed by a line that says
+how many were left out; pass a `ResultRenderLimits` to change that.
 
 `render(...)` is always plain text. `renderPretty` adds a heading, a status summary, and colour:
 `NEVER` is always plain; otherwise a non-empty `NO_COLOR` turns colour off, `FORCE_COLOR` turns it
@@ -370,9 +371,7 @@ int exit = new CliRunner().run(new String[] {
 }, output, error);
 ```
 
-Renderers escape untrusted labels and impose a deterministic order. Graph and HTML renderers keep
-their size limits; human-readable rule results list every violation and reference unless a
-`ResultRenderLimits` bounds them. CSV is
+Renderers escape untrusted labels and impose deterministic order and size limits. CSV is
 spreadsheet-safe by default. The explicitly named `renderMachineReadable` Java API preserves values
 without formula neutralization and must be treated as data rather than opened directly in a
 spreadsheet. See the [threat model](docs/THREAT_MODEL.md).

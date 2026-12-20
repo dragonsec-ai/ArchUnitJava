@@ -46,8 +46,6 @@ uses semantic versioning for public releases.
   names, JUnit test case names, and JSON and SARIF descriptions change. Semantic identities, rule
   and violation IDs, diagnostic data, and baseline fingerprints are unchanged;
   `presentationIdentity` changes;
-- `ResultRenderLimits.defaults()` lists every violation and reference; diagnostics stay capped at
-  100 per rule;
 - when a class has more than `MAXIMUM_CONSTANTS` (4,096) constant-pool evidence entries,
   `ParsedConstantPoolEvidence` and `JavaConstantPoolEvidence` keep at least one entry per
   referenced type and kind instead of the entries with the lowest constant-pool indexes, and

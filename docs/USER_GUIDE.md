@@ -182,8 +182,9 @@ ordering and escape target-controlled labels; graph and HTML renderers also impo
 Console text, the `ArchitectureAssertions` message, and the JUnit XML failure body share one
 failure text: `Rule:` (the rule with its patterns as written), `Because:` (the reason),
 `Compiled:` (the regular expression each wildcard glob compiles to), then one numbered entry per
-violation with one `source path:line → target   reference` line per offending reference. It lists
-every violation and reference unless a `ResultRenderLimits` bounds them, and output with at least
+violation with one `source path:line → target   reference` line per offending reference. By default it
+lists at most 100 violations per rule and 20 references per violation and says how many it left
+out (a `ResultRenderLimits` changes that), and output with at least
 one violation ends with a one-line note that the usual fix is to change the code. SARIF messages
 carry the same violation lines, and SARIF rule names show patterns as written. JSON keeps the
 structured data; a violation that groups several
