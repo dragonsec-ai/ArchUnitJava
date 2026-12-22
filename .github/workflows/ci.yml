@@ -21,6 +21,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Give Git Bash an unzip for the Maven wrapper
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/windows-unzip"
+          cp .github/scripts/windows-unzip "$RUNNER_TEMP/windows-unzip/unzip"
+          chmod +x "$RUNNER_TEMP/windows-unzip/unzip"
+          cygpath -w "$RUNNER_TEMP/windows-unzip" >>"$GITHUB_PATH"
       - name: Verify
         shell: bash
         run: ./mvnw --batch-mode --no-transfer-progress verify
@@ -49,6 +57,14 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Give Git Bash an unzip for the Maven wrapper
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/windows-unzip"
+          cp ArchUnitJava/.github/scripts/windows-unzip "$RUNNER_TEMP/windows-unzip/unzip"
+          chmod +x "$RUNNER_TEMP/windows-unzip/unzip"
+          cygpath -w "$RUNNER_TEMP/windows-unzip" >>"$GITHUB_PATH"
       - name: Install the library candidate
         id: candidate
         shell: bash
