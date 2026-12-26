@@ -36,7 +36,7 @@ implemented and not affiliated with ArchUnit. This is not a drop-in replacement.
 
 [Quickstart](#-five-minute-quickstart) · [Use cases](#-use-cases) ·
 [Capabilities](#-capabilities) · [Inspection](#-logging-and-inspection) · [Reports](#-reports) ·
-[Example repository](#-independent-example-repository) ·
+[Example repository](#-independent-example-repository) · [Used By](#-used-by) ·
 [User guide](docs/USER_GUIDE.md) · [CLI reference](docs/CLI_REFERENCE.md) ·
 [Documentation](https://dragonsec-ai.github.io/ArchUnitJava/) ·
 [FAQ](#-faq) · [Contributing](CONTRIBUTING.md) ·
@@ -387,6 +387,21 @@ Windows using GitHub's ordinary read-only public checkout; neither workflow stor
 
 The smaller [`examples/basic`](examples/basic) consumer remains in this repository as a fast,
 mandatory release-candidate smoke test.
+
+## 🏢 Used By
+
+Organizations whose public repositories use the ArchUnit family of libraries:
+
+- **Neo4j Labs** (ArchUnitTS): [neo4j-labs/nams-plugins](https://github.com/neo4j-labs/nams-plugins)
+- **ICTU** (ArchUnitPython): [ICTU/quality-time](https://github.com/ICTU/quality-time)
+- **GRAIL lab, Université Laval** (ArchUnitPython): [GRAAL-Research/deepparse](https://github.com/GRAAL-Research/deepparse)
+- **Intealth** (ArchUnitTS): [intealth-mda/axc](https://github.com/intealth-mda/axc)
+- **agridata.ch** (ArchUnitTS): [agridata-ch/frontend](https://github.com/agridata-ch/frontend)
+- **Hikari Systems** (ArchUnitRust): [Hikari-Systems/payment-data-service](https://github.com/Hikari-Systems/payment-data-service)
+
+See the [full list in the ArchUnitTS README](https://github.com/LukasNiessen/ArchUnitTS#-used-by).
+
+_Compiled from public GitHub repositories in December 2026. A listing does not imply endorsement. To be added or removed, please open an issue._
 
 ## 🔐 Security model
 
