@@ -48,10 +48,11 @@ public record RuleMetadata(
                 rationale, tags, severity);
     }
 
+    /** Records why the rule exists; surrounding whitespace is removed and blank text is rejected. */
     public RuleMetadata because(String rationale) {
         return create(
                 semanticIdentity, displayName, description,
-                Optional.of(requireText(rationale, "rationale")), tags, severity);
+                Optional.of(requireText(rationale, "rationale").strip()), tags, severity);
     }
 
     public RuleMetadata tagged(String... values) {

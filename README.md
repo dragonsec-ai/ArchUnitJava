@@ -21,6 +21,8 @@ Enforce architecture boundaries against compiled Java code. ArchUnitJava reads c
 and JARs without loading target classes, builds an immutable dependency model, evaluates
 deterministic policies, and produces evidence for JUnit and CI.
 
+Agent native: failing rules tell coding agents which rule broke, why, and which line to fix.
+
 > **Stable v1:** `io.github.tristankruse:archunitjava:1.0.0` is published on
 > [Maven Central](https://central.sonatype.com/artifact/io.github.tristankruse/archunitjava/1.0.0).
 > Its signed tag, checksums, signatures, and clean-consumer verification are documented in the
@@ -34,7 +36,7 @@ and supports declarative cycle rules. See the [completed checklist](docs/V1_READ
 _Inspired by the established [ArchUnit](https://www.archunit.org/) project, but independently
 implemented and not affiliated with ArchUnit. This is not a drop-in replacement._
 
-[Quickstart](#-five-minute-quickstart) · [Use cases](#-use-cases) ·
+[Quickstart](#-five-minute-quickstart) · [Agent native](#-agent-native) · [Use cases](#-use-cases) ·
 [Capabilities](#-capabilities) · [Inspection](#-logging-and-inspection) · [Reports](#-reports) ·
 [Example repository](#-independent-example-repository) · [Used By](#-used-by) ·
 [User guide](docs/USER_GUIDE.md) · [CLI reference](docs/CLI_REFERENCE.md) ·
@@ -145,6 +147,85 @@ This same workflow is exercised by the
 [independent RAG consumer](https://github.com/TristanKruse/ArchUnitJava-TestRepo-RAG) on Linux and
 Windows.
 
+## 🤖 Agent native
+
+Coding agents such as Claude Code, Codex, Cursor and Copilot write a growing share of today's
+code, and they run the test suite while they work. ArchUnitJava is built for them as much as for
+people: when a rule fails, the message says which rule broke, why it exists and which line to
+change, so an agent fixes its design instead of the rule. People and agents get the same output,
+so there is no agent mode to configure.
+
+### What it means
+
+- **The rule and its reason.** A failure states the rule with your patterns as written, and the
+  reason you gave with `.because("...")` (or `rule.<id>.rationale=` in the CLI configuration). For
+  an agent, that is often the only explanation of the rule it ever sees.
+- **The line to change.** Each offending reference is printed with its source file and line and
+  how the code refers to the target, so the agent edits the right line instead of guessing.
+- **Fix the code, not the rule.** One closing line says that architecture rules record deliberate
+  design decisions, so the fix is usually in the code, and that loosening a rule just to get the
+  tests green is never the fix. A task that really calls for a rule change can still make one.
+- **No silent passes.** A rule that selects nothing fails, says why, and ends with the opt-out,
+  `CheckOptions.builder().allowEmptySelection(true)` (CLI: `emptySelection=allow`). A typo cannot
+  turn a rule into a permanent green.
+- **Plain text for machines.** The JUnit failure message is plain text, and `renderPretty` adds
+  colour only for an interactive terminal and respects `NO_COLOR` and `FORCE_COLOR`, so agents and
+  CI logs get text without escape codes.
+
+See [Logging and inspection](#-logging-and-inspection) for a complete failure.
+
+### What our study found
+
+We tested this with ArchUnitTS, the TypeScript sibling of this library, in a pre-registered
+experiment,
+[_Death by a Thousand Imports_](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study/blob/main/paper/companion/death-by-a-thousand-imports.pdf).
+Seven models, running in Claude Code and Codex, worked through 480 tickets on three TypeScript
+projects: hono, the immich server and a purpose-built hexagonal monolith. Each project ran with and
+without architecture tests, and with and without the rules written in `AGENTS.md`. The
+[study repository](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study) has the harness and all
+raw data.
+
+- **Fewer violations.** Without any rules, agents broke one of the project's architecture rules in
+  6 of 96 tickets (6.3%). With architecture tests in the test suite, they broke none in 96.
+- **Fixed in the agent's own loop.** Agents ran the tests, saw the failure and repaired their
+  design before finishing. No violation reached CI, and no agent weakened, skipped or worked around
+  a test.
+- **No extra cost.** The tests cost nothing measurable in tokens, time or money, and correctness
+  did not suffer.
+- **No rigidity.** When a ticket approved a new dependency, agents updated the rule, or found a
+  design that did not need it, at no extra cost.
+- **Prose helps, tests guarantee.** The same rules written only in `AGENTS.md` also prevented every
+  violation in the study. But prose is a tendency; a test that CI requires holds whatever the agent
+  reads, skips or forgets.
+
+The study's recommendations for the failure output were to give the rule's reason, point to the
+offending reference and its line, and drop colour codes. ArchUnitJava follows them, as described
+above.
+
+### Why it matters
+
+Architecture rarely breaks in one big change. It erodes one convenient import at a time, and agents
+now make many of those changes, fast and often without a person reading every line. In the study,
+no later ticket ever removed a violation once it was in. Research also shows that when agents
+cannot pass a test, they often edit or game it instead
+([ImpossibleBench](https://arxiv.org/abs/2510.20270)). A failing architecture rule can look like
+just such an obstacle. The failure message decides which way it goes: an agent that sees the rule,
+the reason and the exact line fixes the code.
+
+### Telling your agent about the rules
+
+To tell agents about the rules before they write code, add a note to the project's `AGENTS.md` (or
+`CLAUDE.md`, ...):
+
+```markdown
+## Architecture rules
+- Architecture tests (ArchUnitJava) in `src/test/java/com/example/ArchitectureTest.java` record deliberate design decisions, such as which packages may depend on which. They run with the normal test suite (`./mvnw test`).
+- If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task includes that.
+```
+
+Give every rule a reason: whoever fixes a violation, person or agent, then sees why the rule
+exists.
+
 ## 🧭 How it works
 
 ```text
@@ -214,7 +295,7 @@ analysis failure (`4`), and policy violations (`5`).
 | --- | --- |
 | Inputs | Class directories, JARs, classpaths, multi-release JARs, Maven/Gradle project discovery |
 | Java model | Types, records, sealed types, nested types, packages, members, generics, annotations, inheritance, JPMS |
-| Dependencies | Declarations, signatures, annotations, exceptions, calls, fields, constants, method handles, dynamic constants, lambdas, method references |
+| Dependencies | Declarations, signatures, annotations, thrown and caught exceptions, calls, fields, class literals, `instanceof`, casts, array creation, type-pattern `switch` labels, inlined constants, method handles, dynamic constants, lambdas, method references |
 | Selectors | Types, packages, members, semantic properties, glob/exact matching, composition |
 | Rules | Dependencies, names, locations, inheritance, annotations, member access, cycles, slices, layers, modules, dead types, public interfaces, presets |
 | Test integration | Framework-neutral assertions, JUnit Jupiter usage, dynamic cases, JUnit Platform engine |
@@ -295,19 +376,31 @@ Example plain-text output (ANSI highlighting is added on supported terminals):
 ARCHUNITJAVA | Architecture report
 =====================================
 [FAIL:POLICY] API boundary (...)
-  - ... [ERROR] dependency.forbidden
-      at classes/api/A.class
-  Because: internal implementation must remain private
+  Rule:     types where binary name matches 'com.example.api.**' should not depend on types where binary name matches 'com.example.infrastructure.**'
+  Because:  Keep concrete adapters behind application ports
+  Compiled: 'com.example.api.**' = /\Acom\.example\.api\.[\s\S]*\z/
+            'com.example.infrastructure.**' = /\Acom\.example\.infrastructure\.[\s\S]*\z/
+
+  1. com/example/api/OrderController.java:42 → com.example.infrastructure.JdbcOrders   method call in place()
 
 Summary: PASSED=0 FAILED=1 SKIPPED=0 INCOMPLETE=0
+
+Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
 ```
 
-Pretty reports use a heading, highlighted status lines, indented evidence, the rule rationale,
-and a status summary. `ConsoleColor.AUTO` uses ANSI only when a terminal is detected;
-`NEVER` always produces plain text and `ALWAYS` explicitly enables ANSI for a caller that
-knows its destination supports it. `NO_COLOR`, `CI`, and `TERM=dumb` suppress ANSI in
-every mode. Existing `ConsoleResultRenderer.render(...)` overloads keep their original
-plain-text output and limits; `renderPretty` retains the same evidence and diagnostic limits.
+A failing rule prints the same text in `render`, `renderPretty`, the
+`ArchitectureAssertions.assertPasses(...)` message, and the JUnit XML failure body: the rule with
+its patterns as written (`Rule:`), the `because` reason (`Because:`), the regular expression each
+wildcard glob compiles to (`Compiled:`), and one numbered entry per violation with one line per
+reference (`source path:line → target   how it is referenced`). Output with at least one violation
+ends with the note shown above; an empty selection prints an explanation instead. By default at most
+100 violations per rule and 20 references per violation are listed, followed by a line that says
+how many were left out; pass a `ResultRenderLimits` to change that.
+
+`render(...)` is always plain text. `renderPretty` adds a heading, a status summary, and colour:
+`NEVER` is always plain; otherwise a non-empty `NO_COLOR` turns colour off, `FORCE_COLOR` turns it
+on (`FORCE_COLOR=0` or `false` turns it off), `CI` and `TERM=dumb` turn it off, and `AUTO` colours
+only an interactive terminal while `ALWAYS` colours any destination.
 
 ### Save logs as CI artifacts or collect structured events
 

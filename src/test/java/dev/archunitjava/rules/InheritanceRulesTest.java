@@ -14,6 +14,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.TypeSelector;
 import java.io.IOException;
@@ -101,6 +102,14 @@ class InheritanceRulesTest {
                 "impl.GrandChild -> impl.Child -> api.Contract",
                 forbidden.violations().getFirst().attributes().get("path"));
         assertFalse(forbidden.violations().getFirst().evidence().isEmpty());
+        assertEquals("""
+                [FAIL:POLICY] (hierarchy:…)
+                  Rule:     types where binary name matches 'impl.GrandChild' should not be assignable to types where binary name matches 'api.Contract', directly or transitively
+
+                  1. impl/GrandChild.class   impl.GrandChild is assignable to api.Contract (via impl.GrandChild → impl.Child → api.Contract)
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(forbidden));
     }
 
     @Test
@@ -137,6 +146,14 @@ class InheritanceRulesTest {
         assertEquals(RuleStatus.PASSED, rule(
                 "sealed.Root", "api.Contract",
                 HierarchyRuleSpec.permitting(HierarchyRuleMode.MUST_NOT_MATCH)).check().status());
+        assertEquals("""
+                [FAIL:POLICY] (hierarchy:…)
+                  Rule:     types where binary name matches 'sealed.Root' should not permit types where binary name matches 'sealed.Allowed'
+
+                  1. sealed/Root.class   sealed.Root permits sealed.Allowed
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(forbidden));
     }
 
     private ArchitectureRule rule(

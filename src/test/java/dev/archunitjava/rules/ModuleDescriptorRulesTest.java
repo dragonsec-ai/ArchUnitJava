@@ -21,6 +21,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.ModuleSelector;
 import java.io.IOException;
@@ -81,6 +82,14 @@ class ModuleDescriptorRulesTest {
         assertEquals("true", forbidden.violations().getFirst().attributes().get("transitive"));
         assertEquals("MODULE_DESCRIPTOR",
                 forbidden.violations().getFirst().attributes().get("evidenceDomain"));
+        assertEquals("""
+                [FAIL:POLICY] (module-descriptor:…)
+                  Rule:     modules where module name matches 'app.module' should not require modules matching 'dep.api'
+
+                  1. module-info.class   module app.module declares forbidden 'requires dep.api'
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(forbidden));
     }
 
     @Test

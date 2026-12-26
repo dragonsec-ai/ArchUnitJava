@@ -17,6 +17,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.TypeSelector;
 import dev.archunitjava.slices.SliceCapturePattern;
@@ -133,6 +134,39 @@ class SliceRulesTest {
                 forbidden.violations().getFirst().attributes().get("underlyingTypeEdges"));
         assertEquals(RuleStatus.PASSED, reverse.status());
         assertEquals(RuleStatus.PASSED, callsExcluded.status());
+        assertEquals("""
+                [FAIL:POLICY] (slice-dependency:…)
+                  Rule:     slice 'orders' should not depend on slice 'billing'
+
+                  1. orders → billing
+                     classes/Fixture.java:10 → com.acme.billing.Invoice   method call in work()
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(forbidden));
+    }
+
+    @Test
+    void everyReferenceLineNamesTheTypeItReaches() {
+        SliceModel slices = definitions().build(model);
+        DependencyGraph graph = DependencyGraph.builder()
+                .addNode(ORDER).addNode(HIDDEN).addNode(INVOICE).addNode(SHARED).addNode(OUTSIDE)
+                .addDependency(INVOICE, ORDER, DependencyKind.METHOD_CALL, evidence(null, 10))
+                .addDependency(INVOICE, HIDDEN, DependencyKind.METHOD_CALL, evidence(null, 20))
+                .build();
+
+        var result = SliceRules.noDependencies(
+                slices, graph, SliceSelector.named("billing"), SliceSelector.named("orders")).check();
+
+        assertEquals("""
+                [FAIL:POLICY] (slice-dependency:…)
+                  Rule:     slice 'billing' should not depend on slice 'orders'
+
+                  1. billing → orders
+                     classes/Fixture.java:10 → com.acme.orders.api.Order   method call
+                     classes/Fixture.java:20 → com.acme.orders.internal.Hidden   method call
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     @Test
@@ -163,6 +197,19 @@ class SliceRulesTest {
         assertEquals(RuleStatus.INCOMPLETE, missing.status());
         assertTrue(missing.diagnostics().stream()
                 .anyMatch(value -> value.code().equals(RuleTerminal.EMPTY_SELECTION_CODE)));
+        assertEquals("""
+                [FAIL:POLICY] (slice-mutual-independence:…)
+                  Rule:     slices should not depend on each other
+
+                  1. orders → billing
+                     classes/Fixture.java:10 → com.acme.billing.Invoice   method call in work()
+                  2. shared → orders
+                     classes/Fixture.java:30 → com.acme.orders.api.Order   type reference
+                  3. billing → shared
+                     classes/Fixture.java:20 → shared.Util   field type
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     private SliceDefinitions.Builder definitions() {

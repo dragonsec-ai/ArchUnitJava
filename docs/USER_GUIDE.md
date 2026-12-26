@@ -62,6 +62,33 @@ Important behavior:
 - import filters and `.archignore` can remove intentional inputs; and
 - approved roots and resource limits constrain paths, archives, diagnostics, and caches.
 
+The dependency graph built by the CLI and `CliAnalyzer` has an edge for every reference `javac`
+leaves in bytecode: declarations and signatures, annotations, field and method accesses,
+constructor calls, class literals, `instanceof`, casts, array creation, thrown and caught
+exceptions, method and constructor references, lambda functional interfaces, and type-pattern
+`switch` labels. Each edge keeps the source file and line when the class file records them;
+`throws` clauses and field declarations have no line. A class whose compile-time constants
+(`static final` primitives and strings) were inlined still gets an edge, without a line, when
+`javac` keeps that class in the constant pool: it does for a constant read in a method body or a
+field initializer, including a constant of a nested class, but not for a constant used only in a
+`case` label or an annotation value, which therefore adds no edge. Invisible to bytecode analysis:
+class names in strings (`Class.forName` and other reflection), `META-INF/services` and other
+configuration files, `SOURCE`-retention annotations, unused imports, and the declared types of
+local variables. A call to an inherited member depends on the type named at the call site, not on
+the declaring supertype, and so does a method reference (`sub::run` and `Sub::run` depend on
+`Sub`). Bytecode records a static method reference by the class that declares the method, so
+`Sub::make` and `Base::make` look the same when `make` is declared in `Base`. A static method
+reference therefore adds no edge when an imported class extends the declaring class, rather than
+risk an edge to a superclass the source never named.
+
+Each class keeps at most 4,096 class literals, `instanceof` checks, casts, array creations, and
+other constant-pool references (calls, field accesses, and declarations are not limited). When a
+class has more, every type it references this way keeps at least one line per kind of reference,
+and further lines are left out; the CLI and `CliAnalyzer` then add the warning
+`cli.evidence.REFERENCE_LINES_OMITTED` to the rules whose violations list that class. Only a class
+that names more than 4,096 different types this way, counting each kind of reference separately,
+can lose edges; its warning is added to every rule, because a rule that passes may be wrong.
+
 Start with the [`importer` API](https://dragonsec-ai.github.io/ArchUnitJava/api/dev.archunitjava/dev/archunitjava/importer/package-summary.html)
 for custom imports. Read the [compatibility contract](COMPATIBILITY.md) before claiming support for
 another runtime, compiler, or class-file version.
@@ -150,7 +177,23 @@ and configure the intended completeness policy.
 
 Rule-result formats are console text, canonical JSON, SARIF, and JUnit XML. Graph formats are DOT,
 Mermaid, D2, CSV, canonical JSON, and self-contained HTML. All renderers impose deterministic
-ordering and size limits and escape target-controlled labels.
+ordering and escape target-controlled labels; graph and HTML renderers also impose size limits.
+
+Console text, the `ArchitectureAssertions` message, and the JUnit XML failure body share one
+failure text: `Rule:` (the rule with its patterns as written), `Because:` (the reason),
+`Compiled:` (the regular expression each wildcard glob compiles to), then one numbered entry per
+violation with one `source path:line → target   reference` line per offending reference. By default it
+lists at most 100 violations per rule and 20 references per violation and says how many it left
+out (a `ResultRenderLimits` changes that), and output with at least
+one violation ends with a one-line note that the usual fix is to change the code. SARIF messages
+carry the same violation lines, and SARIF rule names show patterns as written. JSON keeps the
+structured data; a violation that groups several
+target types (layer, slice, PlantUML, and package dependencies) also has an `evidenceTargets`
+attribute that names the target type of each reference line, which baselines ignore. Names you set,
+such as `displayName` and layer and slice names, are shown exactly as written. Only
+`renderPretty` uses colour: never with `ConsoleColor.NEVER` or a non-empty `NO_COLOR`; always with
+`FORCE_COLOR` (unless it is `0` or `false`); otherwise not under `CI` or `TERM=dumb`, and with
+`AUTO` only on an interactive terminal.
 
 Use SARIF when findings should appear in a code-scanning interface, JUnit XML for generic test
 reporting, canonical JSON for reviewed automation, and console output for local diagnosis. The CLI
@@ -195,7 +238,7 @@ contracts are in [`build-integrations/maven`](../build-integrations/maven) and
 
 | Symptom | Check |
 | --- | --- |
-| Empty-selection failure | Confirm the selected binary names and that the intended class directory was compiled and imported |
+| Empty-selection failure | Confirm the selected binary names and that the intended class directory was compiled and imported; if the selection is meant to be empty, use `CheckOptions.builder().allowEmptySelection(true)` (CLI: `emptySelection=allow`) |
 | Incomplete analysis | Add the missing classpath entries or choose an explicit external-dependency policy |
 | Invalid configuration | Run `validate-config`; unknown, duplicate, executable, or escaping values are rejected |
 | Policy exit code `5` | Read the structured violations; this is an architecture disagreement, not an analysis crash |

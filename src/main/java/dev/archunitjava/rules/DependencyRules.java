@@ -60,7 +60,8 @@ public final class DependencyRules {
                 ids(selectedTargets.selected()),
                 ids(all),
                 typeDeclarations(all),
-                ProjectionPlan.types().apply(graph).graph());
+                ProjectionPlan.types().apply(graph).graph(),
+                graph);
         return rule(domain, value);
     }
 
@@ -86,7 +87,8 @@ public final class DependencyRules {
                 packageIds(selectedTargets.selected()),
                 packageIds(all),
                 packageDeclarations(all),
-                ProjectionPlan.packages().apply(graph).graph());
+                ProjectionPlan.packages().apply(graph).graph(),
+                graph);
         return rule(domain, value);
     }
 
@@ -97,12 +99,20 @@ public final class DependencyRules {
                 domain.originsDescription.text(),
                 domain.targetsDescription.text(),
                 spec.toString());
+        String origins = RuleSentences.subject(domain.kind, domain.originsDescription);
+        String targets = RuleSentences.subject(domain.kind, domain.targetsDescription);
         String description = switch (spec.mode()) {
-            case NO -> domain.originsDescription + " have no dependencies on " + domain.targetsDescription;
-            case ONLY -> domain.originsDescription + " only depend on " + domain.targetsDescription;
-            case ANY -> domain.originsDescription + " have any dependency on " + domain.targetsDescription;
-            case REQUIRED -> domain.originsDescription + " each require a dependency on "
-                    + domain.targetsDescription;
+            case NO -> origins + " should not depend on " + targets;
+            case ONLY -> origins + " should only depend on " + targets;
+            case ANY -> origins + " should have at least one dependency on " + targets;
+            case REQUIRED -> origins + " should each depend on " + targets;
+        } + (spec.selfDependencies() == SelfDependencyPolicy.INCLUDE
+                ? domain.kind.equals("packages")
+                        ? ", including dependencies within a package" : ", including self-dependencies"
+                : "") + switch (spec.externalDependencies()) {
+            case FAIL -> "";
+            case IGNORE -> ", ignoring dependencies on code that is not imported";
+            case TREAT_AS_NON_MATCHING -> ", treating code that is not imported as not matching";
         };
         return ArchitectureRules.define(identity, description,
                 (metadata, options) -> evaluate(metadata, options, domain, spec));
@@ -190,14 +200,15 @@ public final class DependencyRules {
             Domain domain,
             Map<StableId, List<DependencyEdge>> outgoing,
             boolean matchingEdgesViolate) {
+        List<DependencyEdge> violating = outgoing.values().stream().flatMap(Collection::stream)
+                .filter(edge -> domain.targets.contains(edge.target()) == matchingEdgesViolate)
+                .toList();
+        Map<String, Map<DependencyEvidence, java.util.Set<String>>> targets =
+                domain.kind.equals("packages") && !violating.isEmpty()
+                        ? packageEvidenceTargets(domain.source) : Map.of();
         List<Violation> violations = new ArrayList<>();
-        outgoing.values().stream().flatMap(Collection::stream).forEach(edge -> {
-            boolean matches = domain.targets.contains(edge.target());
-            if (matches == matchingEdgesViolate) {
-                violations.add(edgeViolation(metadata, domain, edge,
-                        matchingEdgesViolate ? "dependency.forbidden" : "dependency.outside-only"));
-            }
-        });
+        violating.forEach(edge -> violations.add(edgeViolation(metadata, domain, edge,
+                matchingEdgesViolate ? "dependency.forbidden" : "dependency.outside-only", targets)));
         return violations.stream().sorted().toList();
     }
 
@@ -227,9 +238,19 @@ public final class DependencyRules {
     }
 
     private static Violation edgeViolation(
-            RuleMetadata metadata, Domain domain, DependencyEdge edge, String code) {
+            RuleMetadata metadata,
+            Domain domain,
+            DependencyEdge edge,
+            String code,
+            Map<String, Map<DependencyEvidence, java.util.Set<String>>> evidenceTargets) {
         List<DependencyEvidence> evidence = edge.evidence().isEmpty()
                 ? declarationEvidence(domain, edge.origin()) : edge.evidence();
+        Map<DependencyEvidence, java.util.Set<String>> targets = evidenceTargets.get(packageEdgeKey(
+                edge.origin(), edge.target(), edge.kind()));
+        Map<String, String> attributes = targets == null || edge.evidence().isEmpty()
+                ? Map.of("dependencyKind", edge.kind().name(), "domain", domain.kind)
+                : Map.of("dependencyKind", edge.kind().name(), "domain", domain.kind,
+                        EvidenceTargets.ATTRIBUTE, EvidenceTargets.value(evidence, List.of(targets)));
         return new Violation(
                 new ViolationId(RuleIdentities.violation(
                         metadata.semanticIdentity(), code,
@@ -240,7 +261,39 @@ public final class DependencyRules {
                         new ViolationSubject("origin", edge.origin()),
                         new ViolationSubject("target", edge.target())),
                 evidence,
-                Map.of("dependencyKind", edge.kind().name(), "domain", domain.kind));
+                attributes);
+    }
+
+    /**
+     * The type each reference behind a package dependency refers to, keyed by package edge. The
+     * keys follow the package projection: a type or member belongs to its type's package.
+     */
+    private static Map<String, Map<DependencyEvidence, java.util.Set<String>>> packageEvidenceTargets(
+            DependencyGraph source) {
+        Map<String, Map<DependencyEvidence, java.util.Set<String>>> result = new TreeMap<>();
+        for (DependencyEdge edge : source.edges()) {
+            TypeId origin = ownerType(edge.origin());
+            TypeId target = ownerType(edge.target());
+            if (origin == null || target == null) continue;
+            EvidenceTargets.record(result.computeIfAbsent(
+                    packageEdgeKey(packageOf(origin), packageOf(target), edge.kind()),
+                    ignored -> EvidenceTargets.create()), edge, target);
+        }
+        return result;
+    }
+
+    private static String packageEdgeKey(StableId origin, StableId target, dev.archunitjava.graph.DependencyKind kind) {
+        return origin.stableKey() + "->" + target.stableKey() + ":" + kind.name();
+    }
+
+    private static TypeId ownerType(StableId id) {
+        if (id instanceof TypeId type) return type;
+        return id instanceof dev.archunitjava.graph.MemberId member ? member.owner() : null;
+    }
+
+    private static PackageId packageOf(TypeId type) {
+        int separator = type.binaryName().lastIndexOf('.');
+        return separator < 0 ? PackageId.unnamed() : PackageId.named(type.binaryName().substring(0, separator));
     }
 
     private static Violation missingViolation(
@@ -311,7 +364,8 @@ public final class DependencyRules {
             List<StableId> targets,
             List<StableId> known,
             Map<StableId, DependencyEvidence> declarations,
-            DependencyGraph graph) {
+            DependencyGraph graph,
+            DependencyGraph source) {
         private Domain {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(originsDescription, "originsDescription");
@@ -321,6 +375,7 @@ public final class DependencyRules {
             known = known.stream().distinct().sorted().toList();
             declarations = Map.copyOf(Objects.requireNonNull(declarations, "declarations"));
             Objects.requireNonNull(graph, "graph");
+            Objects.requireNonNull(source, "source");
         }
     }
 }

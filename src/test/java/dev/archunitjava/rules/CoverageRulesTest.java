@@ -15,6 +15,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.ModuleSelector;
 import dev.archunitjava.selector.PackageSelector;
@@ -77,6 +78,16 @@ class CoverageRulesTest {
                 .findFirst().orElseThrow().subjects().getFirst().id().stableKey());
         assertEquals(2, result.violations().stream()
                 .filter(value -> value.code().equals("coverage.unassigned")).count());
+        assertEquals("""
+                [FAIL:POLICY] (coverage:…)
+                  Rule:     types should each belong to exactly one of the policies 'application' and 'ui'
+
+                  1. vendor/Client.class   vendor.Client belongs to no policy
+                  2. app/ui/Controller.class   app.ui.Controller belongs to 2 policies: [application, ui]
+                  3. app/generated/Helper.class   app.generated.Helper belongs to no policy
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     @Test

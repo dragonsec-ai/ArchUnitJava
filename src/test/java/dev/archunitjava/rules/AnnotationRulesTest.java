@@ -12,6 +12,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.AnnotationQuery;
 import dev.archunitjava.selector.MemberSelector;
@@ -158,6 +159,19 @@ class AnnotationRulesTest {
                         AnnotationQuery.metaAnnotated("ann.NeverPresent"))).check();
         assertEquals(RuleStatus.INCOMPLETE, unknown.status());
         assertEquals("rule.annotation.unknown", unknown.diagnostics().getFirst().code());
+        assertEquals("""
+                [FAIL:POLICY] (annotation:…)
+                  Rule:     types where binary name matches 'sample.Subject' should not be meta-annotated with @ann.Marker
+
+                  1. sample/Subject.class   sample.Subject is annotated with @ann.Marker (via ann.Role → ann.Marker)
+
+                [FAIL:POLICY] (annotation:…)
+                  Rule:     types where binary name matches 'sample.Child' should not be annotated with @ann.InheritedMarker, directly or through a superclass
+
+                  1. sample/Child.class   sample.Child is annotated with @ann.InheritedMarker (via sample.Child → sample.Parent)
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(meta, inherited));
     }
 
     @Test
@@ -194,6 +208,14 @@ class AnnotationRulesTest {
         assertEquals("TYPE_USE", typeUse.violations().getFirst().attributes().get("siteKind"));
         assertEquals("FIELD", typeUse.violations().getFirst().attributes().get("typeUseTarget"));
         assertEquals("ARRAY:0", typeUse.violations().getFirst().attributes().get("typeUsePath"));
+        assertEquals("""
+                [FAIL:POLICY] (annotation:…)
+                  Rule:     parameters of members named 'call' should not be annotated with @ann.Config
+
+                  1. sample/Subject.class   sample.Subject#call() parameter 0 is annotated with @ann.Config
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(parameterViolation));
     }
 
     private static JavaAnnotationValue integer(int value) {

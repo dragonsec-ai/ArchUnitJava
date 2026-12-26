@@ -11,6 +11,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.MemberSelector;
 import dev.archunitjava.selector.PackageSelector;
@@ -134,6 +135,25 @@ class NamingRulesTest {
         assertEquals(types, NamingRules.types(
                 model, TypeSelector.packageName(exactName("api")),
                 NamingTarget.SIMPLE_NAME, conventional, PatternRuleMode.MUST_MATCH).check());
+        assertEquals("""
+                [FAIL:POLICY] (naming:…)
+                  Rule:     types where package name matches 'api' should have a simple name matching /[A-Z][A-Za-z0-9]*/
+
+                  1. api/Bad_name.class   api.Bad_name: simple name 'Bad_name' does not match /[A-Z][A-Za-z0-9]*/
+
+                [FAIL:POLICY] (naming:…)
+                  Rule:     packages should not have a name matching 'generated'
+
+                  1. generated/AdapterGenerated.class   generated: package name 'generated' matches 'generated', which it must not
+
+                [FAIL:POLICY] (naming:…)
+                  Rule:     members should not have a name matching '*_bad'
+                  Compiled: '*_bad' = /\\A[^.]*_bad\\z/
+
+                  1. api/GoodName.class   api.GoodName#run_bad(): simple name 'run_bad' matches '*_bad', which it must not
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(types, members, packages));
     }
 
     @Test

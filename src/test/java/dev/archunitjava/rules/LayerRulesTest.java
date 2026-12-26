@@ -24,6 +24,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.TypeSelector;
 import java.io.IOException;
@@ -140,6 +141,71 @@ class LayerRulesTest {
         assertEquals(
                 forbidden.violations().getFirst().attributes().keySet(),
                 inbound.violations().getFirst().attributes().keySet());
+        assertEquals("""
+                [FAIL:POLICY] (layer-access:…)
+                  Rule:     layer 'service' should only be accessed by layer 'ui'
+
+                  1. <unassigned> → service
+                     classes/Fixture.java:30 → app.service.Service   method call
+
+                [FAIL:POLICY] (layer-access:…)
+                  Rule:     layer 'ui' should only access layer 'service'
+
+                  1. ui → persistence
+                     classes/Fixture.java:20 → app.persistence.Repository   method call in work()
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(mayOnly, inbound));
+    }
+
+    @Test
+    void everyReferenceLineNamesTheTypeItReaches() {
+        LayerModel layers = LayerDefinitions.builder()
+                .required("ui", packages("app.ui"))
+                .required("backend", TypeSelector.anyOf(packages("app.service"), packages("app.persistence")))
+                .build(model);
+        DependencyEvidence parameters = evidence(UI_WORK, 30);
+        DependencyGraph graph = DependencyGraph.builder()
+                .addNode(UI).addNode(SERVICE).addNode(REPOSITORY).addNode(EXTERNAL)
+                .addDependency(UI, SERVICE, DependencyKind.METHOD_CALL, evidence(UI_WORK, 10))
+                .addDependency(UI, REPOSITORY, DependencyKind.METHOD_CALL, evidence(UI_WORK, 20))
+                .addDependency(UI, SERVICE, DependencyKind.METHOD_PARAMETER_TYPE, parameters)
+                .addDependency(UI, REPOSITORY, DependencyKind.METHOD_PARAMETER_TYPE, parameters)
+                .build();
+
+        var result = LayerRules.noAccess(
+                layers, graph, LayerSelector.named("ui"), LayerSelector.named("backend")).check();
+
+        assertEquals("[type:app.service.Service:METHOD_CALL, type:app.persistence.Repository:METHOD_CALL,"
+                        + " type:app.persistence.Repository:METHOD_PARAMETER_TYPE;"
+                        + "type:app.service.Service:METHOD_PARAMETER_TYPE]",
+                result.violations().getFirst().attributes().get("evidenceTargets"));
+        assertEquals("""
+                [FAIL:POLICY] (layer-access:…)
+                  Rule:     layer 'ui' should not access layer 'backend'
+
+                  1. ui → backend
+                     classes/Fixture.java:10 → app.service.Service   method call in work()
+                     classes/Fixture.java:20 → app.persistence.Repository   method call in work()
+                     classes/Fixture.java:30 → app.persistence.Repository, app.service.Service   parameter type in work()
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
+    }
+
+    @Test
+    void layerNamesWithCommasAndBracketsAreQuotedWhole() {
+        LayerModel layers = LayerDefinitions.builder()
+                .required("ui, legacy", packages("app.ui"))
+                .required("db]", packages("app.persistence"))
+                .build(model);
+
+        assertEquals("layer 'ui, legacy' should not access layer 'db]'", LayerRules.noAccess(
+                layers, DependencyGraph.builder().build(),
+                LayerSelector.named("ui, legacy"), LayerSelector.named("db]")).metadata().description());
+        assertEquals("an empty set of layers should not access layer 'db]'", LayerRules.noAccess(
+                layers, DependencyGraph.builder().build(),
+                LayerSelector.none(), LayerSelector.named("db]")).metadata().description());
     }
 
     @Test
