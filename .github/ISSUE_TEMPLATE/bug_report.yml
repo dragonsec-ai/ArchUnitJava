@@ -6,12 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping improve the public beta. Do not attach proprietary class files, credentials, or unreviewed archives.
+        Thanks for helping improve ArchUnitJava. Do not attach proprietary class files, credentials, or unreviewed archives.
   - type: input
     id: version
     attributes:
       label: ArchUnitJava version
-      placeholder: 0.1.0
+      placeholder: 1.0.0
     validations:
       required: true
   - type: input
@@ -45,7 +45,7 @@ body:
     attributes:
       label: Checks
       options:
-        - label: I tested the latest published beta and checked the documented limitations.
+        - label: I tested the latest published release and checked the documented limitations.
           required: true
         - label: This report contains no secrets or proprietary bytecode.
           required: true
