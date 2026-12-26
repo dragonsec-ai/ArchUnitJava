@@ -21,11 +21,7 @@ Enforce architecture boundaries against compiled Java code. ArchUnitJava reads c
 and JARs without loading target classes, builds an immutable dependency model, evaluates
 deterministic policies, and produces evidence for JUnit and CI.
 
-🤖 **Agent native.** A failing rule tells coding agents, and people, which rule broke, why it
-exists and which line to change, so they fix the code rather than the rule. In our
-[pre-registered study](#what-our-study-found) with the TypeScript version, agents with
-architecture tests introduced no architecture violations; without any rules, 6% of their tickets
-did.
+Agent native: failing rules tell coding agents which rule broke, why, and which line to fix.
 
 > **Stable v1:** `io.github.tristankruse:archunitjava:1.0.0` is published on
 > [Maven Central](https://central.sonatype.com/artifact/io.github.tristankruse/archunitjava/1.0.0).
