@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Stands in for unzip on Windows runners, whose Git Bash has none.
+#
+# Without unzip, the Maven wrapper downloads the .tar.gz distribution instead of the .zip, but
+# still checks it against distributionSha256Sum, which is the .zip's, so every download fails
+# (https://github.com/apache/maven-wrapper/issues/425). With this script on the PATH, mvnw
+# downloads the .zip, checks its checksum, and extracts it with Windows' own tar.exe, which
+# reads zip archives.
+#
+# It accepts only the call mvnw makes: unzip [-q] <archive> -d <directory>
+set -euo pipefail
+
+if [ "${1-}" = -q ]; then
+  shift # tar.exe lists nothing unless asked to
+fi
+if [ "$#" -ne 3 ] || [ "$2" != -d ]; then
+  echo "windows-unzip: expected 'unzip [-q] <archive> -d <directory>', got: unzip $*" >&2
+  exit 2
+fi
+
+archive=$1
+directory=$3
+windows_tar="$(cygpath -u "${SYSTEMROOT:-${WINDIR:-C:\\Windows}}")/System32/tar.exe"
+
+mkdir -p -- "$directory"
+"$windows_tar" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$directory")"
