@@ -2921,6 +2921,14 @@ public final class dev.archunitjava.importer.ParsedConstantEvidence$Kind extends
     descriptor: Ldev/archunitjava/importer/ParsedConstantEvidence$Kind;
   public static final dev.archunitjava.importer.ParsedConstantEvidence$Kind DYNAMIC_CONSTANT;
     descriptor: Ldev/archunitjava/importer/ParsedConstantEvidence$Kind;
+  public static final dev.archunitjava.importer.ParsedConstantEvidence$Kind INSTANCEOF;
+    descriptor: Ldev/archunitjava/importer/ParsedConstantEvidence$Kind;
+  public static final dev.archunitjava.importer.ParsedConstantEvidence$Kind CHECKCAST;
+    descriptor: Ldev/archunitjava/importer/ParsedConstantEvidence$Kind;
+  public static final dev.archunitjava.importer.ParsedConstantEvidence$Kind ARRAY_CREATION;
+    descriptor: Ldev/archunitjava/importer/ParsedConstantEvidence$Kind;
+  public static final dev.archunitjava.importer.ParsedConstantEvidence$Kind CLASS_REFERENCE;
+    descriptor: Ldev/archunitjava/importer/ParsedConstantEvidence$Kind;
   public static dev.archunitjava.importer.ParsedConstantEvidence$Kind[] values();
     descriptor: ()[Ldev/archunitjava/importer/ParsedConstantEvidence$Kind;
 
@@ -6279,6 +6287,14 @@ public final class dev.archunitjava.model.JavaConstantEvidenceKind extends java.
   public static final dev.archunitjava.model.JavaConstantEvidenceKind METHOD_HANDLE;
     descriptor: Ldev/archunitjava/model/JavaConstantEvidenceKind;
   public static final dev.archunitjava.model.JavaConstantEvidenceKind DYNAMIC_CONSTANT;
+    descriptor: Ldev/archunitjava/model/JavaConstantEvidenceKind;
+  public static final dev.archunitjava.model.JavaConstantEvidenceKind INSTANCEOF;
+    descriptor: Ldev/archunitjava/model/JavaConstantEvidenceKind;
+  public static final dev.archunitjava.model.JavaConstantEvidenceKind CHECKCAST;
+    descriptor: Ldev/archunitjava/model/JavaConstantEvidenceKind;
+  public static final dev.archunitjava.model.JavaConstantEvidenceKind ARRAY_CREATION;
+    descriptor: Ldev/archunitjava/model/JavaConstantEvidenceKind;
+  public static final dev.archunitjava.model.JavaConstantEvidenceKind CLASS_REFERENCE;
     descriptor: Ldev/archunitjava/model/JavaConstantEvidenceKind;
   public static dev.archunitjava.model.JavaConstantEvidenceKind[] values();
     descriptor: ()[Ldev/archunitjava/model/JavaConstantEvidenceKind;

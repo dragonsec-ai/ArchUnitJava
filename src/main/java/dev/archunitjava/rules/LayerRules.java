@@ -46,8 +46,7 @@ public final class LayerRules {
             LayerSelector targets,
             Set<DependencyKind> includedKinds) {
         return binary(
-                Mode.NO_ACCESS, layers, graph, origins, targets, includedKinds,
-                origins.description() + " have no access to " + targets.description());
+                Mode.NO_ACCESS, layers, graph, origins, targets, includedKinds, " should not access ");
     }
 
     public static ArchitectureRule mayOnlyAccess(
@@ -72,7 +71,7 @@ public final class LayerRules {
                 origins,
                 allowedTargets,
                 includedKinds,
-                origins.description() + " may only access " + allowedTargets.description());
+                " should only access ");
     }
 
     public static ArchitectureRule onlyAccessedBy(
@@ -97,7 +96,7 @@ public final class LayerRules {
                 targets,
                 allowedOrigins,
                 includedKinds,
-                targets.description() + " are only accessed by " + allowedOrigins.description());
+                " should only be accessed by ");
     }
 
     public static ArchitectureRule isolated(
@@ -123,7 +122,9 @@ public final class LayerRules {
                 kindKey(kinds));
         return ArchitectureRules.define(
                 identity,
-                selector.description() + " are isolated",
+                named(selector, selection)
+                        + " should neither access nor be accessed by other layers"
+                        + RuleSentences.kinds(kinds),
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,
                         options,
@@ -145,7 +146,7 @@ public final class LayerRules {
             LayerSelector primary,
             LayerSelector secondary,
             Set<DependencyKind> includedKinds,
-            String description) {
+            String verb) {
         LayerModel model = Objects.requireNonNull(layers, "layers");
         LayerSelector firstSelector = Objects.requireNonNull(primary, "primary");
         LayerSelector secondSelector = Objects.requireNonNull(secondary, "secondary");
@@ -167,7 +168,7 @@ public final class LayerRules {
         }
         return ArchitectureRules.define(
                 identity,
-                description,
+                named(firstSelector, first) + verb + named(secondSelector, second) + RuleSentences.kinds(kinds),
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,
                         options,
@@ -228,6 +229,7 @@ public final class LayerRules {
                 Map.of(
                         "dependencyKinds", edge.typeEdges.stream()
                                 .map(value -> value.kind.name()).distinct().sorted().toList().toString(),
+                        EvidenceTargets.ATTRIBUTE, EvidenceTargets.value(edge.evidence, List.of(edge.targets)),
                         "underlyingMembers", members.toString(),
                         "underlyingTypeEdges", typeEdges.toString()));
     }
@@ -253,6 +255,12 @@ public final class LayerRules {
         TreeMap<DirectedPair, EdgeGroup> immutable = new TreeMap<>();
         groups.forEach((pair, group) -> immutable.put(pair, group.freeze()));
         return new LayerGraphView(Map.copyOf(immutable));
+    }
+
+    /** The selection's sentence form, quoting the selected layer names when they are certain. */
+    private static String named(LayerSelector selector, List<JavaLayer> selection) {
+        return RuleSentences.named("layers", selector.description(),
+                selection.stream().map(layer -> layer.id().name()).toList());
     }
 
     private static Set<LayerId> ids(Collection<JavaLayer> layers) {
@@ -308,24 +316,29 @@ public final class LayerRules {
     }
 
     private record EdgeGroup(
-            List<UnderlyingTypeEdge> typeEdges, List<DependencyEvidence> evidence) {
+            List<UnderlyingTypeEdge> typeEdges,
+            List<DependencyEvidence> evidence,
+            Map<DependencyEvidence, Set<String>> targets) {
         private EdgeGroup {
             typeEdges = typeEdges.stream().distinct().sorted().toList();
             evidence = evidence.stream().distinct().sorted().toList();
+            targets = EvidenceTargets.freeze(targets);
         }
     }
 
     private static final class MutableEdgeGroup {
         private final TreeSet<UnderlyingTypeEdge> typeEdges = new TreeSet<>();
         private final TreeSet<DependencyEvidence> evidence = new TreeSet<>();
+        private final Map<DependencyEvidence, Set<String>> targets = EvidenceTargets.create();
 
         private void add(DependencyEdge edge, TypeId origin, TypeId target) {
             typeEdges.add(new UnderlyingTypeEdge(origin, target, edge.kind()));
             evidence.addAll(edge.evidence());
+            EvidenceTargets.record(targets, edge, target);
         }
 
         private EdgeGroup freeze() {
-            return new EdgeGroup(List.copyOf(typeEdges), List.copyOf(evidence));
+            return new EdgeGroup(List.copyOf(typeEdges), List.copyOf(evidence), targets);
         }
     }
 

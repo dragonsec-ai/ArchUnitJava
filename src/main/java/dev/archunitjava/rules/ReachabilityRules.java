@@ -174,8 +174,7 @@ public final class ReachabilityRules {
                 optionsKey(domain.options));
         return ArchitectureRules.define(
                 identity,
-                domain.subjectsDescription + " are reachable from configured " + domain.kind
-                        + " entry points",
+                sentence(domain),
                 (metadata, checkOptions) -> RuleTerminal.evaluate(
                         metadata,
                         checkOptions,
@@ -187,6 +186,28 @@ public final class ReachabilityRules {
                                         new SelectorDescription("union of roots, external consumers, and reflection-sensitive subjects"),
                                         effectiveEntries(domain).size())),
                         diagnostics -> evaluate(metadata, domain, diagnostics)));
+    }
+
+    private static String sentence(Domain domain) {
+        List<String> entryPoints = new ArrayList<>();
+        if (!RuleSentences.selectsNothing(domain.kind, domain.rootsDescription)) {
+            entryPoints.add(RuleSentences.subject(domain.kind, domain.rootsDescription));
+        }
+        if (!RuleSentences.selectsNothing(domain.kind, domain.externalDescription)) {
+            entryPoints.add(RuleSentences.subject(domain.kind, domain.externalDescription)
+                    + " (external consumers)");
+        }
+        if (!RuleSentences.selectsNothing(domain.kind, domain.reflectionDescription)) {
+            entryPoints.add(RuleSentences.subject(domain.kind, domain.reflectionDescription)
+                    + " (used reflectively)");
+        }
+        return RuleSentences.subject(domain.kind, domain.subjectsDescription)
+                + " should be reachable from "
+                + (entryPoints.isEmpty() ? "an entry point, but none is configured"
+                        : RuleSentences.join(entryPoints, "or"))
+                + (RuleSentences.selectsNothing(domain.kind, domain.ignoredDescription) ? ""
+                        : ", ignoring " + RuleSentences.subject(domain.kind, domain.ignoredDescription))
+                + RuleSentences.kinds(domain.options.includedKinds());
     }
 
     private static RuleResult evaluate(

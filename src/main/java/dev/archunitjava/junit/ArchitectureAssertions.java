@@ -8,6 +8,7 @@ import dev.archunitjava.report.ResultRenderLimits;
 import dev.archunitjava.report.ResultReport;
 import dev.archunitjava.result.RuleResult;
 import dev.archunitjava.result.RuleStatus;
+import dev.archunitjava.rules.RuleTerminal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,8 +63,12 @@ public final class ArchitectureAssertions {
         if (result.status() == RuleStatus.FAILED) {
             throw new ArchitecturePolicyAssertionError(rendered, result);
         }
-        String reason = result.status() == RuleStatus.SKIPPED
-                ? "Architecture rule did not execute\n" : "Architecture analysis was incomplete\n";
+        boolean emptyTestOnly = result.violations().isEmpty() && !result.diagnostics().isEmpty()
+                && result.diagnostics().stream().allMatch(
+                        diagnostic -> diagnostic.code().equals(RuleTerminal.EMPTY_SELECTION_CODE));
+        String reason = result.status() == RuleStatus.SKIPPED ? "Architecture rule did not execute\n"
+                : emptyTestOnly ? "Architecture rule selected nothing to check\n"
+                : "Architecture analysis was incomplete\n";
         throw analysisFailure(reason + rendered, Optional.of(result),
                 Optional.of(result.status() == RuleStatus.SKIPPED
                         ? "analysis.skipped" : "analysis.incomplete"), Map.of(), null);

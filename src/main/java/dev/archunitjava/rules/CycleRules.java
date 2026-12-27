@@ -119,7 +119,11 @@ public final class CycleRules {
                 semanticKey(domain.options));
         return ArchitectureRules.define(
                 identity,
-                domain.selector + " are free of " + domain.kind + " dependency cycles",
+                RuleSentences.subject(domain.kind, domain.selector)
+                        + " should be free of dependency cycles"
+                        + RuleSentences.kinds(effectiveKinds(domain.options))
+                        + (domain.options.syntheticEdges() == SyntheticEdgePolicy.INCLUDE
+                                ? ", including compiler-generated code" : ""),
                 (metadata, checkOptions) -> RuleTerminal.evaluate(
                         metadata,
                         checkOptions,

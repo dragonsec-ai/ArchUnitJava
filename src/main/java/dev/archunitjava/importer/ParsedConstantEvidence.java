@@ -16,7 +16,20 @@ public record ParsedConstantEvidence(
         CLASS_LITERAL,
         METHOD_TYPE,
         METHOD_HANDLE,
-        DYNAMIC_CONSTANT
+        DYNAMIC_CONSTANT,
+        /** The type operand of an {@code instanceof} instruction, with its load site. */
+        INSTANCEOF,
+        /** The type operand of a {@code checkcast} instruction, with its load site. */
+        CHECKCAST,
+        /** The type of an {@code anewarray} or {@code multianewarray} instruction, with its load site. */
+        ARRAY_CREATION,
+        /** A class entry nothing else in the class file refers to, such as an inlined constant's owner. */
+        CLASS_REFERENCE;
+
+        /** Whether evidence of this kind is tied to one instruction in one member. */
+        boolean hasLoadSite() {
+            return this == CLASS_LITERAL || this == INSTANCEOF || this == CHECKCAST || this == ARRAY_CREATION;
+        }
     }
 
     public ParsedConstantEvidence {
@@ -34,8 +47,8 @@ public record ParsedConstantEvidence(
         if ((kind == Kind.DYNAMIC_CONSTANT) != dynamicConstant.isPresent()) {
             throw new IllegalArgumentException("Dynamic-constant structure does not match evidence kind");
         }
-        if ((kind == Kind.CLASS_LITERAL) != loadSite.isPresent()) {
-            throw new IllegalArgumentException("Only an observed class literal has a load site");
+        if (kind.hasLoadSite() != loadSite.isPresent()) {
+            throw new IllegalArgumentException("Only class literals and type instructions have a load site");
         }
     }
 

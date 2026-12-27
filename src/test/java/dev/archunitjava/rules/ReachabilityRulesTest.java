@@ -15,6 +15,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.PackageSelector;
 import dev.archunitjava.selector.TypeSelector;
@@ -144,6 +145,17 @@ class ReachabilityRulesTest {
                         .sorted().toList());
         assertTrue(result.violations().stream().allMatch(value ->
                 value.attributes().get("domain").equals("packages")));
+        assertEquals("""
+                [FAIL:POLICY] (reachability:…)
+                  Rule:     packages should be reachable from packages where package name matches 'api', packages where package name matches 'external' (external consumers) or packages where package name matches 'reflect' (used reflectively), ignoring packages where package name matches 'ignored'
+
+                  1. behind/Hidden.class   behind is not reachable from the configured entry points
+                  2. orphan/Leaf.class   orphan is not reachable from the configured entry points
+                  3. dead/A.class   dead is not reachable from the configured entry points
+                  ! reachability.scope [INFO] {assumption=CONFIGURED_ENTRY_POINTS, claim=BOUNDED_GRAPH_REACHABILITY_ONLY, wholeProgramLiveness=NOT_CLAIMED}
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     @Test

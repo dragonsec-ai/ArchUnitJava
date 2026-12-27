@@ -37,6 +37,19 @@ final class BaselineAdoptionTest {
     }
 
     @Test
+    void theTargetShownOnEachReferenceLineIsNotPartOfTheIdentity() {
+        BaselineFinding plain = finding("rule", "same", "classes/Old.class");
+        BaselineFinding targeted = capture(violation("same", "classes/Old.class",
+                Map.of("policy", "boundary", "evidenceTargets", "[type:app.db.X:METHOD_CALL]")));
+        BaselineFinding otherPolicy = capture(violation("same", "classes/Old.class",
+                Map.of("policy", "other", "evidenceTargets", "[type:app.db.X:METHOD_CALL]")));
+
+        assertEquals(plain.identityFingerprint(), targeted.identityFingerprint());
+        assertEquals(plain.exactFingerprint(), targeted.exactFingerprint());
+        assertNotEquals(plain.identityFingerprint(), otherPolicy.identityFingerprint());
+    }
+
+    @Test
     void comparisonDistinguishesNewUnchangedMovedAndResolvedFindings() {
         ResultReport previous = report(
                 violation("same", "classes/Same.class"),
@@ -127,17 +140,26 @@ final class BaselineAdoptionTest {
         return BaselineFinding.capture(result, result.violations().getFirst());
     }
 
+    private static BaselineFinding capture(Violation violation) {
+        RuleResult result = RuleResult.failed("rule", List.of(violation), List.of());
+        return BaselineFinding.capture(result, result.violations().getFirst());
+    }
+
     private static ResultReport report(Violation... violations) {
         return ResultReport.of(List.of(
                 RuleResult.failed("rule", List.of(violations), List.of())));
     }
 
     private static Violation violation(String id, String location) {
+        return violation(id, location, Map.of("policy", "boundary"));
+    }
+
+    private static Violation violation(String id, String location, Map<String, String> attributes) {
         return new Violation(
                 new ViolationId(id), "dependency.forbidden", Severity.ERROR,
                 List.of(new ViolationSubject(
                         "origin", TypeId.ofBinaryName("com.example.Bad"))),
                 List.of(DependencyEvidence.at(LocationId.ofResourcePath(location))),
-                Map.of("policy", "boundary"));
+                attributes);
     }
 }

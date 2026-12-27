@@ -41,8 +41,7 @@ public final class MetricThresholdRules {
         List<MetricSample> values = List.copyOf(selected.values());
         String identity = "metric-threshold:" + limit.metric() + ':' + limit.comparison()
                 + ':' + limit.limit().stableValue() + ':' + limit.limit().unit();
-        String description = limit.metric() + " must be " + limit.comparison() + ' '
-                + limit.limit().stableValue() + ' ' + limit.limit().unit();
+        String description = sentence(limit);
         return ArchitectureRules.define(identity, description, (metadata, options) -> {
                 AnalysisInspection.metrics(values, options.logging());
                 options.logging().emit(LogLevel.DEBUG, "ASSERT", "Metric threshold", () -> Map.of(
@@ -55,6 +54,57 @@ public final class MetricThresholdRules {
                         values.size(),
                         diagnostics -> evaluate(metadata, values, limit, diagnostics));
         });
+    }
+
+    /** For example {@code "types should have at most 4 members"}. */
+    private static String sentence(MetricThreshold limit) {
+        String value = limit.limit().stableValue();
+        String bound = (limit.comparison() == MetricComparison.AT_MOST ? "at most " : "at least ") + value;
+        String count = bound + " " + switch (limit.metric()) {
+            case PACKAGE_TYPE_COUNT -> noun(value, "type", "types");
+            case TYPE_MEMBER_COUNT -> noun(value, "member", "members");
+            case TYPE_FIELD_COUNT -> noun(value, "field", "fields");
+            case TYPE_METHOD_COUNT -> noun(value, "method", "methods");
+            case TYPE_CONSTRUCTOR_COUNT -> noun(value, "constructor", "constructors");
+            case TYPE_STATIC_INITIALIZER_COUNT -> noun(value, "static initializer", "static initializers");
+            case TYPE_RECORD_COMPONENT_COUNT -> noun(value, "record component", "record components");
+            case SOURCE_PHYSICAL_LINES -> noun(value, "line", "lines");
+            case SOURCE_BLANK_LINES -> noun(value, "blank line", "blank lines");
+            case SOURCE_COMMENT_LINES -> noun(value, "comment line", "comment lines");
+            case SOURCE_CODE_LINES -> noun(value, "line of code", "lines of code");
+            case CK_LCOM1 -> noun(value, "method pair", "method pairs");
+            default -> "";
+        };
+        return switch (limit.metric()) {
+            case PACKAGE_TYPE_COUNT -> "packages should contain " + count;
+            case TYPE_MEMBER_COUNT, TYPE_FIELD_COUNT, TYPE_METHOD_COUNT, TYPE_CONSTRUCTOR_COUNT,
+                    TYPE_STATIC_INITIALIZER_COUNT, TYPE_RECORD_COMPONENT_COUNT ->
+                    "types should have " + count;
+            case SOURCE_PHYSICAL_LINES, SOURCE_BLANK_LINES, SOURCE_COMMENT_LINES, SOURCE_CODE_LINES ->
+                    "source files should have " + count;
+            case CK_LCOM1 -> "types should have an LCOM1 of " + count;
+            case LCOM4 -> "types should have an LCOM4 of " + bound;
+            case HENDERSON_SELLERS_LCOM -> "types should have a Henderson-Sellers LCOM of " + bound;
+            case AFFERENT_COUPLING -> "components should have an afferent coupling of " + bound;
+            case EFFERENT_COUPLING -> "components should have an efferent coupling of " + bound;
+            case INSTABILITY -> "components should have an instability of " + bound;
+            case ABSTRACTNESS -> "components should have an abstractness of " + bound;
+            case DISTANCE_FROM_MAIN_SEQUENCE ->
+                    "components should have a distance from the main sequence of " + bound;
+            case CUMULATIVE_COMPONENT_DEPENDENCY ->
+                    "the component graph should have a cumulative component dependency of " + bound;
+            case AVERAGE_COMPONENT_DEPENDENCY ->
+                    "the component graph should have an average component dependency of " + bound;
+            case RELATIVE_AVERAGE_COMPONENT_DEPENDENCY ->
+                    "the component graph should have a relative average component dependency of " + bound;
+            case NORMALIZED_CUMULATIVE_COMPONENT_DEPENDENCY ->
+                    "the component graph should have a normalized cumulative component dependency of "
+                            + bound;
+        };
+    }
+
+    private static String noun(String value, String singular, String plural) {
+        return value.equals("1") ? singular : plural;
     }
 
     private static RuleResult evaluate(

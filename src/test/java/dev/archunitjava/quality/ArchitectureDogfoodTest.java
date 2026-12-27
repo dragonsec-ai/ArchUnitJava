@@ -4,22 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.archunitjava.graph.DependencyEvidence;
+import dev.archunitjava.cli.CliGraphs;
 import dev.archunitjava.graph.DependencyGraph;
-import dev.archunitjava.graph.DependencyKind;
-import dev.archunitjava.graph.MemberId;
-import dev.archunitjava.graph.TypeId;
 import dev.archunitjava.importer.ClassFileInput;
 import dev.archunitjava.importer.ClassFileInputEnumerator;
 import dev.archunitjava.importer.ClassFileReader;
 import dev.archunitjava.importer.InputDiagnostic;
 import dev.archunitjava.junit.ArchitectureTestCases;
-import dev.archunitjava.model.DeclarationDependencyExtractor;
-import dev.archunitjava.model.JavaCodeAccessKind;
-import dev.archunitjava.model.JavaMemberSignature;
-import dev.archunitjava.model.JvmArrayType;
-import dev.archunitjava.model.JvmReferenceType;
-import dev.archunitjava.model.JvmType;
 import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
@@ -37,7 +28,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -169,52 +159,7 @@ final class ArchitectureDogfoodTest {
                 .enumerate(List.of(ClassFileInput.directory(classes)));
         TypeModelResult model = new TypeModelBuilder().build(
                 new ClassFileReader().readAll(enumeration.resources()));
-        return new SelfArchitecture(model, graph(model), enumeration.diagnostics());
-    }
-
-    private static DependencyGraph graph(TypeModelResult model) {
-        DependencyGraph.Builder graph = DependencyGraph.builder();
-        model.types().forEach(type -> graph.addNode(TypeId.ofBinaryName(type.binaryName())));
-        new DeclarationDependencyExtractor().extract(model.types()).dependencies()
-                .forEach(dependency -> {
-                    TypeId origin = TypeId.ofBinaryName(dependency.origin().binaryName());
-                    TypeId target = TypeId.ofBinaryName(dependency.target().binaryName());
-                    graph.addNode(origin).addNode(target);
-                    dependency.sources().forEach(source -> graph.addDependency(
-                            origin,
-                            target,
-                            DependencyKind.TYPE_REFERENCE,
-                            DependencyEvidence.at(source.location().resource().locationId())));
-                });
-        model.types().forEach(type -> type.declaredMembers().forEach(member ->
-                member.codeAccesses().forEach(access -> targetType(access.target().ownerType())
-                        .ifPresent(targetName -> {
-                            TypeId origin = TypeId.ofBinaryName(type.binaryName());
-                            TypeId target = TypeId.ofBinaryName(targetName);
-                            graph.addNode(origin).addNode(target);
-                            JavaMemberSignature signature = member.signature();
-                            graph.addDependency(
-                                    origin,
-                                    target,
-                                    accessKind(access.kind()),
-                                    access.location().dependencyEvidence(MemberId.of(
-                                            origin, signature.name(), signature.descriptor())));
-                        }))));
-        return graph.build();
-    }
-
-    private static Optional<String> targetType(JvmType type) {
-        if (type instanceof JvmReferenceType reference) return Optional.of(reference.binaryName());
-        if (type instanceof JvmArrayType array) return targetType(array.elementType());
-        return Optional.empty();
-    }
-
-    private static DependencyKind accessKind(JavaCodeAccessKind kind) {
-        return switch (kind) {
-            case CONSTRUCTOR_CALL -> DependencyKind.CONSTRUCTOR_CALL;
-            case FIELD_READ, FIELD_WRITE -> DependencyKind.FIELD_ACCESS;
-            case METHOD_CALL -> DependencyKind.METHOD_CALL;
-        };
+        return new SelfArchitecture(model, CliGraphs.build(model), enumeration.diagnostics());
     }
 
     private record SelfArchitecture(

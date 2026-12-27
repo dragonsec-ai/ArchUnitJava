@@ -16,6 +16,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.PackageSelector;
 import dev.archunitjava.selector.TypeSelector;
@@ -86,6 +87,17 @@ class CycleRulesTest {
         assertEquals(1, first.violations().getFirst().evidence().size());
         assertTrue(first.diagnostics().stream()
                 .anyMatch(value -> value.code().equals("cycle.representative.truncated")));
+        assertEquals("""
+                [FAIL:POLICY] (cycle:…)
+                  Rule:     types where package name matches 'app' should be free of dependency cycles, including compiler-generated code
+
+                  1. cycle: app.A → app.B → app.A
+                     classes/Fixture.java:10 → app.B   in bridge()
+                     (more references exist; the cycle rule's evidence limit was reached)
+                  ! cycle.representative.truncated [WARNING] {components=1, maximumLength=8, maximumTraversedEdgesPerComponent=100}
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(first));
     }
 
     @Test

@@ -61,8 +61,9 @@ public final class SliceRules {
                 kindKey(kinds));
         return ArchitectureRules.define(
                 identity,
-                originSelector.description() + " have no dependencies on "
-                        + targetSelector.description(),
+                named(originSelector, selectedOrigins) + " should not depend on "
+                        + named(targetSelector, selectedTargets)
+                        + RuleSentences.kinds(kinds),
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,
                         options,
@@ -98,7 +99,8 @@ public final class SliceRules {
                 kindKey(kinds));
         return ArchitectureRules.define(
                 identity,
-                "every distinct pair of " + selector.description() + " is mutually independent",
+                named(selector, selection)
+                        + " should not depend on each other" + RuleSentences.kinds(kinds),
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,
                         options,
@@ -163,7 +165,7 @@ public final class SliceRules {
                         new ViolationSubject("originSlice", pair.origin),
                         new ViolationSubject("targetSlice", pair.target)),
                 edge.evidence(),
-                attributes(List.of(edge), List.of(pair)));
+                attributes(List.of(edge), List.of(pair), edge.evidence()));
     }
 
     private static Violation pairViolation(
@@ -194,11 +196,11 @@ public final class SliceRules {
                         new ViolationSubject("leftSlice", left),
                         new ViolationSubject("rightSlice", right)),
                 evidence,
-                attributes(groups, directions));
+                attributes(groups, directions, evidence));
     }
 
     private static Map<String, String> attributes(
-            Collection<EdgeGroup> groups, Collection<DirectedPair> directions) {
+            Collection<EdgeGroup> groups, Collection<DirectedPair> directions, List<DependencyEvidence> evidence) {
         List<UnderlyingTypeEdge> typeEdges = groups.stream()
                 .map(EdgeGroup::typeEdges)
                 .flatMap(Collection::stream)
@@ -220,6 +222,8 @@ public final class SliceRules {
         return Map.of(
                 "dependencyKinds", kinds.toString(),
                 "directions", directionKeys.toString(),
+                EvidenceTargets.ATTRIBUTE, EvidenceTargets.value(
+                        evidence, groups.stream().map(EdgeGroup::targets).toList()),
                 "underlyingMembers", members.toString(),
                 "underlyingTypeEdgeCount", Integer.toString(typeEdges.size()),
                 "underlyingTypeEdges", typeEdges.stream()
@@ -247,6 +251,12 @@ public final class SliceRules {
         TreeMap<DirectedPair, EdgeGroup> immutable = new TreeMap<>();
         groups.forEach((key, value) -> immutable.put(key, value.freeze()));
         return new SliceGraphView(Map.copyOf(immutable));
+    }
+
+    /** The selection's sentence form, quoting the selected slice names when they are certain. */
+    private static String named(SliceSelector selector, List<JavaSlice> selection) {
+        return RuleSentences.named("slices", selector.description(),
+                selection.stream().map(slice -> slice.id().name()).toList());
     }
 
     private static Set<SliceId> ids(Collection<JavaSlice> slices) {
@@ -301,24 +311,29 @@ public final class SliceRules {
     }
 
     private record EdgeGroup(
-            List<UnderlyingTypeEdge> typeEdges, List<DependencyEvidence> evidence) {
+            List<UnderlyingTypeEdge> typeEdges,
+            List<DependencyEvidence> evidence,
+            Map<DependencyEvidence, Set<String>> targets) {
         private EdgeGroup {
             typeEdges = typeEdges.stream().distinct().sorted().toList();
             evidence = evidence.stream().distinct().sorted().toList();
+            targets = EvidenceTargets.freeze(targets);
         }
     }
 
     private static final class MutableEdgeGroup {
         private final TreeSet<UnderlyingTypeEdge> typeEdges = new TreeSet<>();
         private final TreeSet<DependencyEvidence> evidence = new TreeSet<>();
+        private final Map<DependencyEvidence, Set<String>> targets = EvidenceTargets.create();
 
         private void add(DependencyEdge edge, TypeId origin, TypeId target) {
             typeEdges.add(new UnderlyingTypeEdge(origin, target, edge.kind()));
             evidence.addAll(edge.evidence());
+            EvidenceTargets.record(targets, edge, target);
         }
 
         private EdgeGroup freeze() {
-            return new EdgeGroup(List.copyOf(typeEdges), List.copyOf(evidence));
+            return new EdgeGroup(List.copyOf(typeEdges), List.copyOf(evidence), targets);
         }
     }
 

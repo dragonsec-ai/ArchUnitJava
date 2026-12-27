@@ -76,9 +76,11 @@ public final class PublicInterfaceRules {
                 domain.consumerDescription.text(),
                 domain.approvedTypeDescription.text(),
                 domain.approvedMemberDescription.text());
-        String description = domain.consumerDescription
-                + " only access approved public interface types " + domain.approvedTypeDescription
-                + " and members " + domain.approvedMemberDescription;
+        String description = RuleSentences.subject("members", domain.consumerDescription)
+                + " should access other packages only through "
+                + RuleSentences.subject("types", domain.approvedTypeDescription) + " and "
+                + RuleSentences.subject("members", domain.approvedMemberDescription)
+                + ", which must be public and exported";
         return ArchitectureRules.define(identity, description,
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,

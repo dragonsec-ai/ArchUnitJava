@@ -47,6 +47,9 @@ public final class ModuleDescriptorRules {
                 domain,
                 value.mode(),
                 targets.description().toString() + ":" + value,
+                (value.mode() == ModuleRuleMode.REQUIRED ? "require a module matching "
+                        : "require modules matching ") + targets.description()
+                        + requireFlags(value),
                 module -> module.requires().stream()
                         .map(require -> new Declaration(
                                 require.moduleName(),
@@ -91,6 +94,8 @@ public final class ModuleDescriptorRules {
                 domain,
                 value,
                 services.description().toString(),
+                (value == ModuleRuleMode.REQUIRED ? "use a service matching "
+                        : "use services matching ") + services.description(),
                 module -> module.uses().stream()
                         .map(service -> new Declaration(
                                 service.binaryName(),
@@ -115,6 +120,11 @@ public final class ModuleDescriptorRules {
                 domain,
                 value,
                 services.description() + ":" + providers.description(),
+                value == ModuleRuleMode.REQUIRED
+                        ? "provide a service matching " + services.description()
+                                + " with a provider matching " + providers.description()
+                        : "provide services matching " + services.description()
+                                + " with providers matching " + providers.description(),
                 module -> module.provides().stream()
                         .map(provide -> provideDeclaration(provide, services, providers, value))
                         .toList());
@@ -131,11 +141,21 @@ public final class ModuleDescriptorRules {
         Domain domain = domain(model, modules, nonExplicitPolicy);
         JavaPattern packagePattern = qualified(packages, "package");
         ModulePackageRuleSpec value = Objects.requireNonNull(spec, "spec");
+        String verb = family.equals("exports") ? "export " : "open ";
         return rule(
                 family,
                 domain,
                 value.mode(),
                 packagePattern.description() + ":" + value,
+                verb + (value.mode() == ModuleRuleMode.REQUIRED ? "a package matching "
+                        : "packages matching ") + packagePattern.description()
+                        + switch (value.qualification()) {
+                            case ANY -> "";
+                            case UNQUALIFIED -> " to all modules";
+                            case QUALIFIED -> value.targetModule()
+                                    .map(target -> " to modules matching " + target.description())
+                                    .orElse(" to specific modules");
+                        },
                 module -> declarations.apply(module).stream()
                         .map(directive -> packageDeclaration(directive, packagePattern, value))
                         .toList());
@@ -146,6 +166,7 @@ public final class ModuleDescriptorRules {
             Domain domain,
             ModuleRuleMode mode,
             String conditionKey,
+            String predicate,
             Function<JavaModule, List<Declaration>> declarations) {
         String identity = RuleIdentities.semantic(
                 "module-descriptor",
@@ -156,7 +177,12 @@ public final class ModuleDescriptorRules {
                 domain.nonExplicitPolicy.name());
         return ArchitectureRules.define(
                 identity,
-                domain.description + " satisfy " + mode + " " + family + " descriptor policy",
+                RuleSentences.subject("modules", domain.description) + switch (mode) {
+                    case NO -> " should not ";
+                    case ONLY -> " should only ";
+                    case REQUIRED -> " should ";
+                } + predicate + (domain.nonExplicitPolicy == NonExplicitModulePolicy.SKIP
+                        ? ", skipping automatic and unnamed modules" : ""),
                 (metadata, options) -> RuleTerminal.evaluate(
                         metadata,
                         options,
@@ -303,6 +329,17 @@ public final class ModuleDescriptorRules {
                         "providerTypes", providerNames.toString(),
                         "serviceType", provide.service().binaryName()),
                 serviceMatches && providersMatch);
+    }
+
+    private static String requireFlags(ModuleRequireRuleSpec spec) {
+        List<String> flags = new ArrayList<>();
+        if (spec.transitive() != DirectiveFlagPolicy.ANY) {
+            flags.add(spec.transitive() == DirectiveFlagPolicy.REQUIRED ? "transitive" : "not transitive");
+        }
+        if (spec.staticPhase() != DirectiveFlagPolicy.ANY) {
+            flags.add(spec.staticPhase() == DirectiveFlagPolicy.REQUIRED ? "static" : "not static");
+        }
+        return flags.isEmpty() ? "" : " (" + String.join(", ", flags) + ")";
     }
 
     private static Map<String, String> requiresAttributes(JavaModuleRequire require) {

@@ -63,11 +63,7 @@ public final class NamingRules {
                 .filter(type -> included(type, inclusion))
                 .map(type -> typeCandidate(type, spec.target))
                 .toList();
-        return rule(
-                "types",
-                effectiveDescription(subjectSelector.description(), inclusion),
-                candidates,
-                spec);
+        return rule("types", subjectSelector.description(), inclusion, candidates, spec);
     }
 
     public static ArchitectureRule members(
@@ -101,11 +97,7 @@ public final class NamingRules {
                 })
                 .map(member -> memberCandidate(member, types.get(member.owner().binaryName()), spec.target))
                 .toList();
-        return rule(
-                "members",
-                effectiveDescription(subjectSelector.description(), inclusion),
-                candidates,
-                spec);
+        return rule("members", subjectSelector.description(), inclusion, candidates, spec);
     }
 
     public static ArchitectureRule packages(
@@ -121,14 +113,18 @@ public final class NamingRules {
         List<Candidate> candidates = selection.selected().stream()
                 .map(value -> packageCandidate(value, spec.target))
                 .toList();
-        return rule("packages", subjectSelector.description(), candidates, spec);
+        return rule("packages", subjectSelector.description(), null, candidates, spec);
     }
 
+    /** {@code inclusion} is null for packages, whose selector text carries no inclusion options. */
     private static ArchitectureRule rule(
             String kind,
-            SelectorDescription selector,
+            SelectorDescription subjects,
+            NamingRuleOptions inclusion,
             List<Candidate> candidates,
             TargetSpec spec) {
+        SelectorDescription selector = inclusion == null
+                ? subjects : effectiveDescription(subjects, inclusion);
         String identity = RuleIdentities.semantic(
                 "naming",
                 kind,
@@ -136,8 +132,7 @@ public final class NamingRules {
                 spec.target.name(),
                 spec.pattern.description().toString(),
                 spec.mode.name());
-        String description = selector + " " + spec.mode + " " + spec.target
-                + " pattern " + spec.pattern.description();
+        String description = sentence(kind, subjects, inclusion, spec);
         return ArchitectureRules.define(identity, description, (metadata, options) ->
                 RuleTerminal.evaluate(
                         metadata,
@@ -306,6 +301,47 @@ public final class NamingRules {
             case ANONYMOUS -> java.util.Optional.empty();
             case LOCAL, MEMBER, UNKNOWN -> type.nesting().simpleName();
         };
+    }
+
+    private static String sentence(
+            String kind, SelectorDescription subjects, NamingRuleOptions inclusion, TargetSpec spec) {
+        String verb = switch (spec.target) {
+            case SIMPLE_NAME -> kind.equals("types")
+                    ? "have a simple name matching " : "have a name matching ";
+            case BINARY_NAME -> "have a binary name matching ";
+            case PACKAGE_NAME -> kind.equals("packages")
+                    ? "have a name matching " : "reside in a package matching ";
+            case SOURCE_FILE -> "be declared in a source file matching ";
+            case CLASS_RESOURCE -> "have a class file path matching ";
+            case ARTIFACT_CONTAINER -> "come from a JAR or directory matching ";
+        };
+        return RuleSentences.subject(kind, subjects)
+                + (spec.mode == PatternRuleMode.MUST_MATCH ? " should " : " should not ")
+                + verb + spec.pattern.description()
+                + (inclusion == null ? "" : inclusionWords(kind, inclusion));
+    }
+
+    /** Non-default inclusion options in words; the defaults add nothing. */
+    private static String inclusionWords(String kind, NamingRuleOptions options) {
+        List<String> nesting = new ArrayList<>();
+        if (options.includeAnonymousTypes()) nesting.add("anonymous");
+        if (options.includeLocalTypes()) nesting.add("local");
+        List<String> included = new ArrayList<>();
+        if (kind.equals("types")) {
+            if (options.includeGeneratedSubjects()) nesting.add("generated");
+            if (!nesting.isEmpty()) included.add(RuleSentences.join(nesting, "and") + " types");
+        } else {
+            if (!nesting.isEmpty()) {
+                included.add("members of " + RuleSentences.join(nesting, "and") + " types");
+            }
+            if (options.includeGeneratedSubjects()) included.add("generated members");
+        }
+        String words = included.isEmpty() ? "" : ", including " + RuleSentences.join(included, "and");
+        if (!options.includeGeneratedSubjects() && !options.generatedAnnotationBinaryNames().isEmpty()) {
+            words += ", counting " + RuleSentences.join(options.generatedAnnotationBinaryNames().stream()
+                    .map(name -> "@" + name).toList(), "and") + " as a sign of generated code";
+        }
+        return words;
     }
 
     private static SelectorDescription effectiveDescription(

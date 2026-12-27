@@ -18,6 +18,12 @@ import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.ThrowInstruction;
 import java.lang.classfile.instruction.ConstantInstruction;
+import java.lang.classfile.instruction.NewMultiArrayInstruction;
+import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.NewReferenceArrayInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
+import java.lang.classfile.attribute.StackMapFrameInfo;
+import java.lang.classfile.constantpool.MemberRefEntry;
 import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.constantpool.ConstantDynamicEntry;
 import java.lang.classfile.constantpool.MethodHandleEntry;
@@ -80,12 +86,7 @@ final class JdkClassFileParserBackend implements ClassFileParserBackend {
             String name = method.methodName().stringValue();
             String descriptor = method.methodType().stringValue();
             var code = method.code();
-            List<ParsedLineNumber> lines = code.stream()
-                    .flatMap(value -> value.findAttributes(Attributes.lineNumberTable()).stream())
-                    .flatMap(attribute -> attribute.lineNumbers().stream())
-                    .map(line -> new ParsedLineNumber(line.startPc(), line.lineNumber()))
-                    .sorted()
-                    .toList();
+            List<ParsedLineNumber> lines = lineNumbers(code);
             members.add(new ParsedMember(
                     ParsedMember.Kind.METHOD,
                     name,
@@ -316,42 +317,250 @@ final class JdkClassFileParserBackend implements ClassFileParserBackend {
             }
         }
         model.methods().forEach(method -> method.code().ifPresent(code ->
-                addClassLiteralEvidence(
+                addInstructionEvidence(
                         method.methodName().stringValue(),
                         method.methodType().stringValue(),
                         code,
+                        lineNumbers(method.code()),
                         evidence)));
-        int originalCount = evidence.size();
-        return new ParsedConstantPoolEvidence(
-                evidence.stream()
-                        .sorted()
-                        .limit(ParsedConstantPoolEvidence.MAXIMUM_CONSTANTS)
-                        .toList(),
-                originalCount,
-                originalCount > ParsedConstantPoolEvidence.MAXIMUM_CONSTANTS);
+        if (!model.isModuleInfo()) addUnreferencedClassEvidence(model, evidence);
+        List<ParsedConstantEvidence> kept = ParsedConstantPoolEvidence.bounded(evidence);
+        return new ParsedConstantPoolEvidence(kept, evidence.size(), evidence.size() > kept.size());
     }
 
-    private static void addClassLiteralEvidence(
+    private static List<ParsedLineNumber> lineNumbers(Optional<java.lang.classfile.CodeModel> code) {
+        return code.stream()
+                .flatMap(value -> value.findAttributes(Attributes.lineNumberTable()).stream())
+                .flatMap(attribute -> attribute.lineNumbers().stream())
+                .map(line -> new ParsedLineNumber(line.startPc(), line.lineNumber()))
+                .sorted()
+                .toList();
+    }
+
+    /** The line of the greatest preceding table offset (the smallest line on ties), or -1. */
+    private static int lineAt(List<ParsedLineNumber> lines, int bytecodeOffset) {
+        ParsedLineNumber best = null;
+        for (ParsedLineNumber line : lines) {
+            if (line.bytecodeOffset() > bytecodeOffset) break;
+            if (best == null || line.bytecodeOffset() > best.bytecodeOffset()) best = line;
+        }
+        return best == null ? -1 : best.lineNumber();
+    }
+
+    /**
+     * Class literals and the type operands of instanceof, checkcast, and array creation, once per
+     * constant, kind, and line of the member.
+     */
+    private static void addInstructionEvidence(
             String memberName,
             String memberDescriptor,
             java.lang.classfile.CodeModel code,
+            List<ParsedLineNumber> lines,
             List<ParsedConstantEvidence> evidence) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
         int bytecodeOffset = 0;
         for (Object element : code) {
             if (!(element instanceof Instruction instruction)) continue;
-            if (instruction instanceof ConstantInstruction.LoadConstantInstruction load
-                    && load.constantEntry() instanceof ClassEntry classEntry) {
-                evidence.add(new ParsedConstantEvidence(
-                        ParsedConstantEvidence.Kind.CLASS_LITERAL,
-                        classEntry.index(),
-                        classEntry.asSymbol().descriptorString(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.of(new ParsedConstantLoadSite(
-                                memberName, memberDescriptor, bytecodeOffset))));
+            ParsedConstantEvidence value = instructionEvidence(
+                    instruction, new ParsedConstantLoadSite(memberName, memberDescriptor, bytecodeOffset));
+            if (value != null && seen.add(value.kind() + "\0" + value.constantPoolIndex() + "\0"
+                    + value.descriptor() + "\0" + lineAt(lines, bytecodeOffset))) {
+                evidence.add(value);
             }
             bytecodeOffset += instruction.sizeInBytes();
         }
+    }
+
+    /**
+     * Evidence for one instruction, or null. A type operand that cannot be decoded adds no
+     * evidence and leaves the class as it is imported without it; a class literal that cannot be
+     * decoded rejects the class, as it always has.
+     */
+    private static ParsedConstantEvidence instructionEvidence(
+            Instruction instruction, ParsedConstantLoadSite site) {
+        if (instruction instanceof ConstantInstruction.LoadConstantInstruction load
+                && load.constantEntry() instanceof ClassEntry literal) {
+            return new ParsedConstantEvidence(
+                    ParsedConstantEvidence.Kind.CLASS_LITERAL,
+                    literal.index(),
+                    literal.asSymbol().descriptorString(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(site));
+        }
+        ClassEntry classEntry;
+        ParsedConstantEvidence.Kind kind;
+        String descriptor;
+        try {
+            if (instruction instanceof TypeCheckInstruction check) {
+                classEntry = check.type();
+                kind = check.opcode() == Opcode.INSTANCEOF
+                        ? ParsedConstantEvidence.Kind.INSTANCEOF : ParsedConstantEvidence.Kind.CHECKCAST;
+            } else if (instruction instanceof NewReferenceArrayInstruction array) {
+                classEntry = array.componentType();
+                kind = ParsedConstantEvidence.Kind.ARRAY_CREATION;
+            } else if (instruction instanceof NewMultiArrayInstruction array) {
+                classEntry = array.arrayType();
+                kind = ParsedConstantEvidence.Kind.ARRAY_CREATION;
+            } else {
+                return null;
+            }
+            descriptor = classEntry.asSymbol().descriptorString();
+        } catch (RuntimeException undecodable) {
+            return null;
+        }
+        return new ParsedConstantEvidence(
+                kind, classEntry.index(), descriptor, Optional.empty(), Optional.empty(), Optional.of(site));
+    }
+
+    /**
+     * Class entries that the class file uses nowhere: no class structure, member reference,
+     * instruction, handler, bootstrap argument, or stack-map frame refers to them. javac 9 and
+     * later keep such an entry for each class whose compile-time constants it inlined, so it is
+     * the only trace of that dependency. javac also lists every nested class with an entry in
+     * {@code InnerClasses}, which is bookkeeping rather than use: a nested class listed only there
+     * counts as unused unless it is this class's own nest, or a descriptor or signature in the
+     * class file names it (javac lists those too). When anything this needs cannot be decoded,
+     * no such entry is reported.
+     */
+    private static void addUnreferencedClassEvidence(
+            ClassModel model, List<ParsedConstantEvidence> evidence) {
+        java.util.Map<Integer, ClassEntry> unused = new java.util.TreeMap<>();
+        try {
+            java.util.Set<Integer> referenced = usedClassEntries(model);
+            String self = model.thisClass().asInternalName();
+            java.util.Set<Integer> listedNested = new java.util.HashSet<>();
+            java.util.Set<Integer> ownMembers = new java.util.HashSet<>();
+            model.findAttribute(Attributes.innerClasses()).ifPresent(attribute ->
+                    attribute.classes().forEach(value -> {
+                        listedNested.add(value.innerClass().index());
+                        if (value.outerClass().filter(outer -> outer.asInternalName().equals(self)).isPresent()) {
+                            ownMembers.add(value.innerClass().index());
+                        }
+                    }));
+            for (var entry : model.constantPool()) {
+                if (!(entry instanceof ClassEntry classEntry) || referenced.contains(classEntry.index())) continue;
+                if (listedNested.contains(classEntry.index())
+                        && (ownMembers.contains(classEntry.index())
+                                || ownNest(self, classEntry.asInternalName())
+                                || namedInDescriptor(model, classEntry.asInternalName()))) {
+                    continue;
+                }
+                unused.put(classEntry.index(), classEntry);
+            }
+            if (!unused.isEmpty()) unused.keySet().removeAll(stackMapClassEntries(model));
+        } catch (RuntimeException undecodable) {
+            return; // what the class file uses is unknown, so no entry can be called unused
+        }
+        for (ClassEntry classEntry : unused.values()) {
+            String descriptor;
+            try {
+                descriptor = classEntry.asSymbol().descriptorString();
+            } catch (IllegalArgumentException invalid) {
+                continue; // an unused malformed entry is no evidence and must not fail the class
+            }
+            evidence.add(new ParsedConstantEvidence(
+                    ParsedConstantEvidence.Kind.CLASS_REFERENCE,
+                    classEntry.index(),
+                    descriptor,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty()));
+        }
+    }
+
+    /**
+     * Class entries used by the class structure, member references, bootstrap arguments, nesting
+     * attributes (other than an {@code InnerClasses} inner-class entry), declared exceptions,
+     * handlers, and instructions. An instruction operand that is not a class entry uses none.
+     */
+    private static java.util.Set<Integer> usedClassEntries(ClassModel model) {
+        java.util.Set<Integer> referenced = new java.util.HashSet<>();
+        referenced.add(model.thisClass().index());
+        model.superclass().ifPresent(entry -> referenced.add(entry.index()));
+        model.interfaces().forEach(entry -> referenced.add(entry.index()));
+        for (var entry : model.constantPool()) {
+            if (entry instanceof MemberRefEntry reference) referenced.add(reference.owner().index());
+        }
+        model.findAttribute(Attributes.bootstrapMethods()).ifPresent(attribute ->
+                attribute.bootstrapMethods().forEach(method -> method.arguments().forEach(argument -> {
+                    if (argument instanceof ClassEntry entry) referenced.add(entry.index());
+                })));
+        model.findAttribute(Attributes.innerClasses()).ifPresent(attribute ->
+                attribute.classes().forEach(value ->
+                        value.outerClass().ifPresent(entry -> referenced.add(entry.index()))));
+        model.findAttribute(Attributes.enclosingMethod()).ifPresent(attribute ->
+                referenced.add(attribute.enclosingClass().index()));
+        model.findAttribute(Attributes.nestHost()).ifPresent(attribute ->
+                referenced.add(attribute.nestHost().index()));
+        model.findAttribute(Attributes.nestMembers()).ifPresent(attribute ->
+                attribute.nestMembers().forEach(entry -> referenced.add(entry.index())));
+        model.findAttribute(Attributes.permittedSubclasses()).ifPresent(attribute ->
+                attribute.permittedSubclasses().forEach(entry -> referenced.add(entry.index())));
+        for (var method : model.methods()) {
+            method.findAttribute(Attributes.exceptions()).ifPresent(attribute ->
+                    attribute.exceptions().forEach(entry -> referenced.add(entry.index())));
+            method.code().ifPresent(code -> {
+                code.exceptionHandlers().forEach(handler ->
+                        handler.catchType().ifPresent(entry -> referenced.add(entry.index())));
+                for (Object element : code) {
+                    int index = operandClassEntry(element);
+                    if (index > 0) referenced.add(index);
+                }
+            });
+        }
+        return referenced;
+    }
+
+    /** The class entry an instruction names, or 0 when it names none or cannot be decoded. */
+    private static int operandClassEntry(Object element) {
+        try {
+            if (element instanceof NewObjectInstruction create) return create.className().index();
+            if (element instanceof TypeCheckInstruction check) return check.type().index();
+            if (element instanceof NewReferenceArrayInstruction array) return array.componentType().index();
+            if (element instanceof NewMultiArrayInstruction array) return array.arrayType().index();
+            if (element instanceof ConstantInstruction.LoadConstantInstruction load
+                    && load.constantEntry() instanceof ClassEntry entry) {
+                return entry.index();
+            }
+        } catch (RuntimeException undecodable) {
+            return 0;
+        }
+        return 0;
+    }
+
+    /** Class entries named by stack-map frames, that is, the declared types of locals and stack values. */
+    private static java.util.Set<Integer> stackMapClassEntries(ClassModel model) {
+        java.util.Set<Integer> named = new java.util.HashSet<>();
+        for (var method : model.methods()) {
+            method.code().flatMap(code -> code.findAttribute(Attributes.stackMapTable())).ifPresent(table ->
+                    table.entries().forEach(frame -> java.util.stream.Stream.concat(
+                                    frame.locals().stream(), frame.stack().stream())
+                            .forEach(type -> {
+                                if (type instanceof StackMapFrameInfo.ObjectVerificationTypeInfo object) {
+                                    named.add(object.className().index());
+                                }
+                            })));
+        }
+        return named;
+    }
+
+    /** True for this class, a class enclosing it, or a class nested in it. */
+    private static boolean ownNest(String self, String other) {
+        return other.equals(self) || self.startsWith(other + "$") || other.startsWith(self + "$");
+    }
+
+    /** True when a descriptor or signature in the constant pool names the class. */
+    private static boolean namedInDescriptor(ClassModel model, String internalName) {
+        String plain = "L" + internalName + ";";
+        String generic = "L" + internalName + "<";
+        for (var entry : model.constantPool()) {
+            if (entry instanceof java.lang.classfile.constantpool.Utf8Entry utf8) {
+                String value = utf8.stringValue();
+                if (value.contains(plain) || value.contains(generic)) return true;
+            }
+        }
+        return false;
     }
 
     private static List<ParsedCodeAccess> codeAccesses(java.lang.classfile.CodeModel code) {

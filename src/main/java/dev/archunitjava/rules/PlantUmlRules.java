@@ -105,9 +105,18 @@ public final class PlantUmlRules {
                 diagramKey(architecture),
                 Boolean.toString(strictness.requireDeclaredEdgesObserved()),
                 strictness.unmappedDependencyPolicy().name());
+        List<String> components = architecture.components().stream()
+                .map(PlantUmlComponent::displayName).sorted().toList();
         return ArchitectureRules.define(
                 identity,
-                selection + " adhere to observed Java dependencies",
+                (components.isEmpty() ? "an empty set of " + groupKind + "s"
+                        : (components.size() == 1 ? groupKind : groupKind + "s") + " "
+                                + RuleSentences.quoted(components))
+                        + " should depend on each other "
+                        + (strictness.requireDeclaredEdgesObserved() ? "exactly" : "only")
+                        + " as the PlantUML diagram declares"
+                        + (strictness.unmappedDependencyPolicy() == UnmappedDiagramDependencyPolicy.FORBID
+                                ? ", with no dependencies to or from code outside the diagram" : ""),
                 (metadata, checkOptions) -> RuleTerminal.evaluate(
                         metadata,
                         checkOptions,
@@ -166,6 +175,7 @@ public final class PlantUmlRules {
                 edge.evidence(),
                 Map.of(
                         "declared", "false",
+                        EvidenceTargets.ATTRIBUTE, EvidenceTargets.value(edge.evidence(), List.of(edge.targets())),
                         "originAlias", pair.origin(),
                         "targetAlias", pair.target(),
                         "underlyingTypeEdges", edge.typeEdges().toString()));
@@ -335,24 +345,30 @@ public final class PlantUmlRules {
         }
     }
 
-    private record ObservedEdge(List<TypeEdge> typeEdges, List<DependencyEvidence> evidence) {
+    private record ObservedEdge(
+            List<TypeEdge> typeEdges,
+            List<DependencyEvidence> evidence,
+            Map<DependencyEvidence, Set<String>> targets) {
         private ObservedEdge {
             typeEdges = typeEdges.stream().distinct().sorted().toList();
             evidence = evidence.stream().distinct().sorted().toList();
+            targets = EvidenceTargets.freeze(targets);
         }
     }
 
     private static final class MutableObservedEdge {
         private final TreeSet<TypeEdge> typeEdges = new TreeSet<>();
         private final TreeSet<DependencyEvidence> evidence = new TreeSet<>();
+        private final Map<DependencyEvidence, Set<String>> targets = EvidenceTargets.create();
 
         private void add(TypeId origin, TypeId target, DependencyEdge edge) {
             typeEdges.add(new TypeEdge(origin, target, edge.kind().name()));
             evidence.addAll(edge.evidence());
+            EvidenceTargets.record(targets, edge, target);
         }
 
         private ObservedEdge freeze() {
-            return new ObservedEdge(List.copyOf(typeEdges), List.copyOf(evidence));
+            return new ObservedEdge(List.copyOf(typeEdges), List.copyOf(evidence), targets);
         }
     }
 

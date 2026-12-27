@@ -23,6 +23,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.TypeSelector;
 import dev.archunitjava.slices.SliceDefinitions;
@@ -99,6 +100,16 @@ class PlantUmlRulesTest {
         assertFalse(result.violations().stream()
                 .filter(value -> value.code().equals("plantuml.edge.missing"))
                 .findFirst().orElseThrow().evidence().isEmpty());
+        assertEquals("""
+                [FAIL:POLICY] (plantuml-adherence:…)
+                  Rule:     layers 'Core', 'Service' and 'UI' should depend on each other exactly as the PlantUML diagram declares, with no dependencies to or from code outside the diagram
+
+                  1. core → ui (not in the diagram)
+                     classes/Fixture.java:20 → app.ui.Ui   method call
+                  2. service → core (declared in the diagram, no dependency found)
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(result));
     }
 
     @Test

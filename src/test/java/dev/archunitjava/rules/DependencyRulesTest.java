@@ -18,6 +18,7 @@ import dev.archunitjava.model.TypeModelBuilder;
 import dev.archunitjava.model.TypeModelResult;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.PackageSelector;
 import dev.archunitjava.selector.TypeSelector;
@@ -180,6 +181,23 @@ class DependencyRulesTest {
                 emptyRule.check().diagnostics().getFirst().code());
         assertEquals(RuleStatus.INCOMPLETE, emptyTargetRule.check().status());
         assertEquals("targets", emptyTargetRule.check().diagnostics().getFirst().context().get("role"));
+        assertEquals("""
+                [FAIL:POLICY] (dependency:…)
+                  Rule:     packages where package name matches 'api' should not depend on packages where package name matches 'internal', ignoring dependencies on code that is not imported
+
+                  1. api → internal
+                     classes/api/Fixture.java:20 → internal.C   field type
+
+                [ERROR:ANALYSIS] (dependency:…)
+                  Rule:     types where binary name matches 'api.A' should not depend on types where binary name matches 'missing.Target'
+
+                  1. Empty test: no class matches 'missing.Target' (the dependencies this rule targets), so it checks nothing.
+                     This check is deliberate: a rule that selects no classes always passes and protects nothing.
+                     Usually the pattern has a typo, or the classes were moved or renamed.
+                     If the selection is meant to be empty, or you have another clear reason, you can turn this check off with CheckOptions.builder().allowEmptySelection(true) (CLI: emptySelection=allow).
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(packageRule.check(), emptyTargetRule.check()));
     }
 
     @Test

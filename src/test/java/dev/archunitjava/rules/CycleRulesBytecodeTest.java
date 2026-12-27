@@ -16,6 +16,7 @@ import dev.archunitjava.graph.TypeId;
 import dev.archunitjava.model.JavaMemberModifier;
 import dev.archunitjava.pattern.JavaPattern;
 import dev.archunitjava.pattern.PatternDomain;
+import dev.archunitjava.report.Goldens;
 import dev.archunitjava.result.RuleStatus;
 import dev.archunitjava.selector.PackageSelector;
 import dev.archunitjava.selector.TypeSelector;
@@ -73,6 +74,38 @@ class CycleRulesBytecodeTest {
                 analysis.imports().model(), analysis.graph(), selected).check().status());
         assertEquals(RuleStatus.FAILED, CycleRules.packagesAreAcyclic(
                 analysis.imports().model(), analysis.graph(), PackageSelector.all()).check().status());
+    }
+
+    @Test
+    void javacCycleFailureNamesEveryReferenceWithItsLine() {
+        var types = CycleRules.typesAreAcyclic(analysis.imports().model(), analysis.graph(),
+                types(LEFT.binaryName(), RIGHT.binaryName())).check();
+        var packages = CycleRules.packagesAreAcyclic(analysis.imports().model(), analysis.graph(),
+                PackageSelector.all()).check();
+
+        assertEquals("""
+                [FAIL:POLICY] (cycle:…)
+                  Rule:     types where (binary name matches 'dev.archunitjava.rules.fixtures.cycles.left.CycleLeft' OR binary name matches 'dev.archunitjava.rules.fixtures.cycles.right.CycleRight') should be free of dependency cycles
+
+                  1. cycle: dev.archunitjava.rules.fixtures.cycles.left.CycleLeft → dev.archunitjava.rules.fixtures.cycles.right.CycleRight → dev.archunitjava.rules.fixtures.cycles.left.CycleLeft
+                     dev/archunitjava/rules/fixtures/cycles/left/CycleLeft.java → dev.archunitjava.rules.fixtures.cycles.right.CycleRight   in field right
+                     dev/archunitjava/rules/fixtures/cycles/left/CycleLeft.java:10 → dev.archunitjava.rules.fixtures.cycles.right.CycleRight   in work()
+                     dev/archunitjava/rules/fixtures/cycles/right/CycleRight.java → dev.archunitjava.rules.fixtures.cycles.left.CycleLeft   in field left
+                     dev/archunitjava/rules/fixtures/cycles/right/CycleRight.java:10 → dev.archunitjava.rules.fixtures.cycles.left.CycleLeft   in work()
+
+                [FAIL:POLICY] (cycle:…)
+                  Rule:     packages should be free of dependency cycles
+
+                  1. cycle: dev.archunitjava.rules.fixtures.cycles.left → dev.archunitjava.rules.fixtures.cycles.right → dev.archunitjava.rules.fixtures.cycles.left
+                     dev/archunitjava/rules/fixtures/cycles/left/CycleLeft.java → dev.archunitjava.rules.fixtures.cycles.right   in field leaf
+                     dev/archunitjava/rules/fixtures/cycles/left/CycleLeft.java:21 → dev.archunitjava.rules.fixtures.cycles.right   in work()
+                     dev/archunitjava/rules/fixtures/cycles/left/CycleLeft.java → dev.archunitjava.rules.fixtures.cycles.right   in field right
+                     dev/archunitjava/rules/fixtures/cycles/left/CycleLeft.java:10 → dev.archunitjava.rules.fixtures.cycles.right   in work()
+                     dev/archunitjava/rules/fixtures/cycles/right/CycleRight.java → dev.archunitjava.rules.fixtures.cycles.left   in field left
+                     dev/archunitjava/rules/fixtures/cycles/right/CycleRight.java:10 → dev.archunitjava.rules.fixtures.cycles.left   in work()
+
+                Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+                """, Goldens.render(types, packages));
     }
 
     @Test
@@ -182,7 +215,9 @@ class CycleRulesBytecodeTest {
                 assertEquals(5, new CliRunner().run(new String[] {"check", "--config",
                         configuration.toString(), "--root", temporaryDirectory.toString(),
                         "--result-format", format}, output, errors), domain + "/" + format);
-                assertTrue(output.toString().contains("cycle.detected"));
+                boolean text = format.equals("console") || format.equals("junit-xml");
+                assertTrue(output.toString().contains(text ? "1. cycle: " : "cycle.detected"),
+                        domain + "/" + format);
                 assertTrue(errors.isEmpty());
             }
         }

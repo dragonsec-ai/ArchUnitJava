@@ -52,9 +52,10 @@ public final class SarifResultRenderer {
     private static void rule(StringBuilder out, RuleMetadata metadata) {
         out.append('{');
         ResultRenderSupport.jsonField(out, "id", metadata.semanticIdentity()).append(',');
-        ResultRenderSupport.jsonField(out, "name", metadata.displayName()).append(',');
+        ResultRenderSupport.jsonField(out, "name", FailureText.displayName(metadata)).append(',');
         out.append("\"shortDescription\":{");
-        ResultRenderSupport.jsonField(out, "text", metadata.description());
+        ResultRenderSupport.jsonField(out, "text", FailureText.hasSentence(metadata)
+                ? FailureText.displayText(metadata.description()) : metadata.description());
         out.append("},\"properties\":{");
         ResultRenderSupport.jsonField(out, "presentationIdentity", metadata.presentationIdentity())
                 .append(',');
@@ -76,7 +77,8 @@ public final class SarifResultRenderer {
         ResultRenderSupport.jsonField(out, "ruleId", metadata.semanticIdentity()).append(',');
         ResultRenderSupport.jsonField(out, "level", level(violation.severity())).append(',');
         out.append("\"message\":{");
-        ResultRenderSupport.jsonField(out, "text", violation.code() + ": " + violation.id().value());
+        ResultRenderSupport.jsonField(out, "text",
+                String.join("\n", ViolationText.lines(violation, ResultRenderLimits.defaults().maxEvidencePerViolation(), false)));
         out.append("},\"properties\":{");
         ResultRenderSupport.jsonField(out, "violationId", violation.id().value()).append(',');
         ResultRenderSupport.jsonField(out, "violationCode", violation.code()).append(',');

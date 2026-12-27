@@ -36,8 +36,8 @@ public record JavaConstantEvidence(
         if ((kind == JavaConstantEvidenceKind.DYNAMIC_CONSTANT) != dynamicConstant.isPresent()) {
             throw new IllegalArgumentException("Dynamic-constant structure does not match evidence kind");
         }
-        if ((kind == JavaConstantEvidenceKind.CLASS_LITERAL) != loadSite.isPresent()) {
-            throw new IllegalArgumentException("Only an observed class literal has a load site");
+        if (kind.hasLoadSite() != loadSite.isPresent()) {
+            throw new IllegalArgumentException("Only class literals and type instructions have a load site");
         }
     }
 

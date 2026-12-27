@@ -3,7 +3,6 @@ package dev.archunitjava.report;
 import dev.archunitjava.result.Diagnostic;
 import dev.archunitjava.result.RuleResult;
 import dev.archunitjava.result.RuleStatus;
-import dev.archunitjava.result.Violation;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
@@ -36,18 +35,18 @@ public final class JunitXmlResultRenderer {
     private static void testcase(
             StringBuilder out, RuleResult result, ResultRenderLimits limits) {
         out.append("  <testcase classname=\"architecture\" name=\"")
-                .append(ResultRenderSupport.xml(result.metadata().displayName()))
+                .append(ResultRenderSupport.xml(FailureText.displayName(result.metadata())))
                 .append("\" time=\"0\">\n");
         switch (result.status()) {
             case FAILED -> {
                 out.append("    <failure type=\"policy-violation\" message=\"")
                         .append(result.violations().size()).append(" architecture violation(s)\">");
-                out.append(ResultRenderSupport.xml(violations(result, limits)));
+                out.append(ResultRenderSupport.xml(failureText(result, limits)));
                 out.append("</failure>\n");
             }
             case INCOMPLETE -> {
                 out.append("    <error type=\"analysis-error\" message=\"Architecture analysis incomplete\">");
-                out.append(ResultRenderSupport.xml(diagnostics(result, limits)));
+                out.append(ResultRenderSupport.xml(failureText(result, limits)));
                 out.append("</error>\n");
             }
             case SKIPPED -> out.append("    <skipped message=\"Architecture rule skipped\"/>\n");
@@ -61,22 +60,13 @@ public final class JunitXmlResultRenderer {
         out.append("  </testcase>\n");
     }
 
-    private static String violations(RuleResult result, ResultRenderLimits limits) {
+    /** The console failure text of one rule: header, numbered violations, and the closing note. */
+    private static String failureText(RuleResult result, ResultRenderLimits limits) {
         StringBuilder out = new StringBuilder();
-        int count = Math.min(result.violations().size(), limits.maxViolationsPerRule());
-        for (int index = 0; index < count; index++) {
-            Violation violation = result.violations().get(index);
-            out.append(violation.id().value()).append(" [").append(violation.severity())
-                    .append("] ").append(violation.code()).append('\n');
-            int evidence = Math.min(violation.evidence().size(), limits.maxEvidencePerViolation());
-            for (int item = 0; item < evidence; item++) {
-                out.append("  at ").append(violation.evidence().get(item).location().resourcePath());
-                violation.evidence().get(item).lineNumber().ifPresent(line -> out.append(':').append(line));
-                out.append('\n');
-            }
-            omitted(out, "evidence", violation.evidence().size() - evidence);
+        FailureText.appendRule(out, result, limits, false, "");
+        if (!result.violations().isEmpty()) {
+            out.append('\n').append(FailureText.closingNote(false)).append('\n');
         }
-        omitted(out, "violations", result.violations().size() - count);
         return out.toString();
     }
 
